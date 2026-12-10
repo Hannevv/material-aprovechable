@@ -2,11 +2,20 @@ import 'package:domain/domain.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:infrastructure_mobile/infrastructure_mobile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late SharedPreferencesAsyncPlatform? originalPlatform;
+  setUp(() {
+    originalPlatform = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+  });
+  tearDown(() {
+    SharedPreferencesAsyncPlatform.instance = originalPlatform;
+  });
   test('la intención conserva UID, datos y clave tras recrear el adaptador', () async {
-    SharedPreferencesAsync.setMockInitialValues({});
     final first = PreferenciasCreacionPendienteStore();
     final p = CreacionPendiente('u', 'intento-1',
         [TipoMaterial.PAPEL, TipoMaterial.METAL], 'Texto',
