@@ -94,6 +94,11 @@ class SupabaseSolicitudRepository implements SolicitudRepository {
   Future<void> dispose() => _reconciliaciones.close();
   final CreacionPendienteStore? pendientes;
   SupabaseSolicitudRepository(this.db, {this.pendientes});
+  void _exigirIdentidad(String uid) {
+    if (db.uid != uid) {
+      throw const Fallo(TipoFallo.autorizacion, 'La sesión cambió');
+    }
+  }
   String _nuevoId() {
     final b = List<int>.generate(16, (_) => Random.secure().nextInt(256));
     b[6] = (b[6] & 0x0f) | 0x40;
@@ -113,6 +118,7 @@ class SupabaseSolicitudRepository implements SolicitudRepository {
     ),
   )).map(solicitudDe).toList();
   Future<Solicitud> _enviar(CreacionPendiente p) async {
+    _exigirIdentidad(p.uid);
     Map<String, dynamic> row;
     try {
       row = await proteger(() => db.rpc('crear_solicitud_idempotente', {
@@ -124,6 +130,7 @@ class SupabaseSolicitudRepository implements SolicitudRepository {
       'longitud': p.ubicacion.longitud,
       }), mutacion: true);
     } on Fallo catch (e) {
+      _exigirIdentidad(p.uid);
       if (e.tipo == TipoFallo.validacion || e.tipo == TipoFallo.autorizacion) {
         await pendientes?.eliminar(p.uid, p.operacionId);
       } else {
@@ -132,10 +139,11 @@ class SupabaseSolicitudRepository implements SolicitudRepository {
       }
       rethrow;
     }
-    if (db.uid != p.uid) throw const Fallo(TipoFallo.autorizacion, 'La sesión cambió');
+    _exigirIdentidad(p.uid);
     final result = solicitudDe({...row, 'solicitud_materiales': p.materiales.toSet()
       .map((v) => {'tipo_material': v.name}).toList()});
     await pendientes?.eliminar(p.uid, p.operacionId);
+    _exigirIdentidad(p.uid);
     reconciliarVistas();
     return result;
   }
@@ -144,19 +152,24 @@ class SupabaseSolicitudRepository implements SolicitudRepository {
   Future<CreacionPendiente?> creacionPendiente() async {
     final uid = db.uid;
     if (uid == null || pendientes == null) return null;
-    return await pendientes!.leer(uid);
+    final pendiente = await pendientes!.leer(uid);
+    _exigirIdentidad(uid);
+    return pendiente;
   }
 
   @override
   Future<Solicitud> crear(List<TipoMaterial> m, String? d, Ubicacion u) async {
     final uid = db.uid;
     if (uid == null) throw const Fallo(TipoFallo.autorizacion, 'Sin sesión');
-    if (await pendientes?.leer(uid) != null) throw const Fallo(
+    final anterior = await pendientes?.leer(uid);
+    _exigirIdentidad(uid);
+    if (anterior != null) throw const Fallo(
       TipoFallo.noConfirmado, 'Existe una creación pendiente de reconciliación');
     final p = CreacionPendiente(uid, _nuevoId(), List.unmodifiable(m), d, u);
     // Fallar cerrado: no enviar nada si la intención no pudo guardarse.
     if (pendientes == null) throw const Fallo(TipoFallo.servicio, 'Almacenamiento local no disponible');
     await pendientes!.guardar(p);
+    _exigirIdentidad(uid);
     return _enviar(p);
   }
 
@@ -172,18 +185,22 @@ class SupabaseSolicitudRepository implements SolicitudRepository {
     final uid = db.uid;
     if (uid == null) throw const Fallo(TipoFallo.autorizacion, 'Sin sesión');
     final p = await pendientes?.leer(uid);
-    if (p == null) return _listar(filtros: {'ciudadano_uid': uid});
+    _exigirIdentidad(uid);
     final rows = await _listar(filtros: {'ciudadano_uid': uid});
-    if (uid != db.uid) throw const Fallo(TipoFallo.autorizacion, 'La sesión cambió');
+    _exigirIdentidad(uid);
     // La ausencia no prueba que una petición anterior no siga en vuelo.
-    if (rows.any((s) => s.operacionId == p.operacionId)) {
+    if (p != null && rows.any((s) => s.operacionId == p.operacionId)) {
       await pendientes!.eliminar(uid, p.operacionId);
+      _exigirIdentidad(uid);
     }
     return rows;
   });
   @override
   Future<Solicitud> obtenerPorId(String id) => proteger(() async {
+    final uid = db.uid;
+    if (uid == null) throw const Fallo(TipoFallo.autorizacion, 'Sin sesión');
     final rows = await _listar(filtros: {'id': id});
+    _exigirIdentidad(uid);
     if (rows.isEmpty)
       throw const Fallo(TipoFallo.autorizacion, 'No autorizado');
     return rows.single;

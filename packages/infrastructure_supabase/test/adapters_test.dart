@@ -64,10 +64,12 @@ void main() {
     () async {
       final g = FakeGateway();
       final pending = Completer<List<Map<String, dynamic>>>();
-      g.reader = () => pending.future;
+      final entered = Completer<void>();
+      g.reader = () { entered.complete(); return pending.future; };
       final r = SupabaseSolicitudRepository(g);
       final result = r.reconciliarCreacionNoConfirmada();
       final check = expectLater(result, throwsA(isA<Fallo>()));
+      await entered.future;
       g.user = 'otro';
       pending.complete([solicitudRow()]);
       await check;
@@ -75,6 +77,69 @@ void main() {
       await g.dispose();
     },
   );
+  test('reconciliación sin cambio de identidad devuelve la consulta', () async {
+    final g = FakeGateway();
+    final pending = Completer<List<Map<String, dynamic>>>();
+    final entered = Completer<void>();
+    g.reader = () { entered.complete(); return pending.future; };
+    final r = SupabaseSolicitudRepository(g);
+    final result = r.reconciliarCreacionNoConfirmada();
+    await entered.future;
+    pending.complete([solicitudRow()]);
+    expect(await result, hasLength(1));
+    await r.dispose();
+    await g.dispose();
+  });
+  test('logout durante reconciliación descarta la respuesta anterior', () async {
+    final g = FakeGateway();
+    final pending = Completer<List<Map<String, dynamic>>>();
+    final entered = Completer<void>();
+    g.reader = () { entered.complete(); return pending.future; };
+    final r = SupabaseSolicitudRepository(g);
+    final result = expectLater(
+      r.reconciliarCreacionNoConfirmada(), throwsA(isA<Fallo>()),
+    );
+    await entered.future;
+    g.user = null;
+    pending.complete([solicitudRow()]);
+    await result;
+    await r.dispose();
+    await g.dispose();
+  });
+  test('consulta por ID en vuelo no entrega fila de la sesión anterior', () async {
+    final g = FakeGateway();
+    final pending = Completer<List<Map<String, dynamic>>>();
+    final entered = Completer<void>();
+    g.reader = () { entered.complete(); return pending.future; };
+    final r = SupabaseSolicitudRepository(g);
+    final result = expectLater(r.obtenerPorId('s'), throwsA(isA<Fallo>()));
+    await entered.future;
+    g.user = 'otro';
+    pending.complete([solicitudRow()]);
+    await result;
+    await r.dispose();
+    await g.dispose();
+  });
+  test('cambio de sesión no limpia una intención pendiente de otro usuario', () async {
+    final g = FakeGateway();
+    final store = MemoryPending()
+      ..value = CreacionPendiente('u', 'op-1', [TipoMaterial.PAPEL], null,
+          Ubicacion(direccion: 'C'));
+    final pending = Completer<List<Map<String, dynamic>>>();
+    final entered = Completer<void>();
+    g.reader = () { entered.complete(); return pending.future; };
+    final r = SupabaseSolicitudRepository(g, pendientes: store);
+    final result = expectLater(
+      r.reconciliarCreacionNoConfirmada(), throwsA(isA<Fallo>()),
+    );
+    await entered.future;
+    g.user = 'otro';
+    pending.complete([solicitudRow()..['operacion_id'] = 'op-1']);
+    await result;
+    expect(store.value?.operacionId, 'op-1');
+    await r.dispose();
+    await g.dispose();
+  });
 
   test('mapeo explícito de solicitud y nullable', () {
     final s = solicitudDe(solicitudRow());
