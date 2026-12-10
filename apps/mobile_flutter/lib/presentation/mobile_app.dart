@@ -97,11 +97,13 @@ class _HomeState extends State<_Home> {
               ),
               actions: [
                 TextButton(
+                  key: const Key('consultar_creacion_ambigua'),
                   onPressed: c.reconciliarAmbigua,
                   child: const Text('Consultar solicitudes'),
                 ),
                 if (c.reconciliado)
                   TextButton(
+                    key: const Key('reintentar_creacion_ambigua'),
                     onPressed: c.ocupado ? null : c.reintentarPendiente,
                     child: const Text('Reintentar la misma operación'),
                   ),
