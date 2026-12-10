@@ -31,6 +31,22 @@ abstract interface class UsuarioRepository {
   Future<Usuario> obtenerPorUid(String uid);
 }
 
+
+class CreacionPendiente {
+  final String uid, operacionId;
+  final List<TipoMaterial> materiales;
+  final String? descripcion;
+  final Ubicacion ubicacion;
+  const CreacionPendiente(this.uid, this.operacionId, this.materiales,
+      this.descripcion, this.ubicacion);
+}
+
+abstract interface class CreacionPendienteStore {
+  Future<CreacionPendiente?> leer(String uid);
+  Future<void> guardar(CreacionPendiente operacion);
+  Future<void> eliminar(String uid, String operacionId);
+}
+
 abstract interface class SolicitudRepository {
   Future<Solicitud> crear(
     List<TipoMaterial> materiales,
@@ -52,6 +68,8 @@ abstract interface class SolicitudRepository {
   );
   void reconciliarVistas();
   Future<List<Solicitud>> reconciliarCreacionNoConfirmada();
+  Future<CreacionPendiente?> creacionPendiente();
+  Future<Solicitud> reintentarCreacionPendiente();
 }
 
 abstract interface class HistorialRepository {

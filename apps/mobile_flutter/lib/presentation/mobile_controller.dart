@@ -33,6 +33,16 @@ class MobileController extends SessionController {
     await _lista?.cancel();
     if (cerrado || turno != generacion || usuario == null) return;
     lista = [];
+    if (usuario!.rol == Rol.CIUDADANO) {
+      final pendiente = await solicitudes.creacionPendiente();
+      if (cerrado || turno != generacion) return;
+      noConfirmado = pendiente != null;
+      reconciliado = false;
+      if (noConfirmado) {
+        mensaje = 'Estamos verificando si la solicitud fue registrada.';
+        notifyListeners();
+      }
+    }
     cargandoLista = true;
     final stream = usuario!.rol == Rol.CIUDADANO
         ? solicitudes.observarMisSolicitudes()
@@ -103,8 +113,7 @@ class MobileController extends SessionController {
       if (e.tipo == TipoFallo.noConfirmado) {
         noConfirmado = true;
         reconciliado = false;
-        mensaje =
-            'Resultado no confirmado. Revisa tus solicitudes antes de reintentar.';
+        mensaje = 'Estamos verificando si la solicitud fue registrada.';
         await reconciliarAmbigua();
       }
       rethrow;
@@ -116,7 +125,12 @@ class MobileController extends SessionController {
       final rows = await solicitudes.reconciliarCreacionNoConfirmada();
       if (cerrado || turno != generacion) return;
       lista = rows;
+      noConfirmado = await solicitudes.creacionPendiente() != null;
+      if (cerrado || turno != generacion) return;
       reconciliado = true;
+      mensaje = noConfirmado
+          ? 'Aún no se confirmó. Puedes reenviar la misma operación.'
+          : 'La solicitud anterior ya aparece en tus solicitudes.';
       error = null;
       notifyListeners();
     } catch (e) {
@@ -127,14 +141,16 @@ class MobileController extends SessionController {
     }
   }
 
-  /// Solo desde la decisión explícita del usuario tras revisar la consulta autorizada.
-  void resolverAmbigua() {
-    if (!reconciliado) return;
+  Future<void> reintentarPendiente() => ejecutar(() async {
+    exigir(noConfirmado && reconciliado, 'Consulta antes de reintentar');
+    final turno = generacion;
+    final creada = await solicitudes.reintentarCreacionPendiente();
+    if (cerrado || turno != generacion) return;
     noConfirmado = false;
-    mensaje =
-        'Resultado revisado. Puedes registrar una nueva solicitud si corresponde.';
-    notifyListeners();
-  }
+    reconciliado = false;
+    mensaje = 'Solicitud registrada: ${creada.id}';
+    solicitudes.reconciliarVistas();
+  });
 
   Future<void> cancelar(Solicitud s) => ejecutar(() async {
     exigir(

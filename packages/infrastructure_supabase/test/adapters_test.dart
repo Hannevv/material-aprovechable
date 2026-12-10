@@ -5,32 +5,59 @@ import 'package:supabase/supabase.dart';
 import 'package:test/test.dart';
 import 'fake_gateway.dart';
 
+
+class MemoryPending implements CreacionPendienteStore {
+  CreacionPendiente? value;
+  @override
+  Future<CreacionPendiente?> leer(String uid) async => value?.uid == uid ? value : null;
+  @override
+  Future<void> guardar(CreacionPendiente p) async { value = p; }
+  @override
+  Future<void> eliminar(String uid, String id) async {
+    if (value?.uid == uid && value?.operacionId == id) value = null;
+  }
+}
+
 void main() {
-  test('reintento solo tras consulta autorizada completada', () async {
+  test('intención persistida bloquea otra creación y reusa clave al reintentar', () async {
     final g = FakeGateway()..failure = TimeoutException('lost');
-    final r = SupabaseSolicitudRepository(g);
-    await expectLater(
-      r.crear([TipoMaterial.PAPEL], null, Ubicacion(direccion: 'C')),
-      throwsA(isA<Fallo>()),
-    );
-    g.reader = () async => throw TimeoutException('offline');
-    await expectLater(
-      r.reconciliarCreacionNoConfirmada(),
-      throwsA(isA<Fallo>()),
-    );
-    await expectLater(
-      r.crear([TipoMaterial.PAPEL], null, Ubicacion(direccion: 'C')),
-      throwsA(isA<Fallo>()),
-    );
+    final store = MemoryPending();
+    final r = SupabaseSolicitudRepository(g, pendientes: store);
+    await expectLater(r.crear([TipoMaterial.PAPEL], null, Ubicacion(direccion: 'C')),
+        throwsA(isA<Fallo>()));
+    final key = store.value!.operacionId;
+    expect(g.rpcName, 'crear_solicitud_idempotente');
+    expect(g.args!['operacion_id'], key);
+    await expectLater(r.crear([TipoMaterial.PAPEL], null, Ubicacion(direccion: 'C')),
+        throwsA(isA<Fallo>()));
     expect(g.rpcs, 1);
+    final reiniciado = SupabaseSolicitudRepository(g, pendientes: store);
+    expect((await reiniciado.creacionPendiente())!.operacionId, key);
+    g.reader = () async => throw TimeoutException('offline');
+    await expectLater(reiniciado.reconciliarCreacionNoConfirmada(), throwsA(isA<Fallo>()));
     g.reader = null;
+    expect(await reiniciado.reconciliarCreacionNoConfirmada(), isEmpty);
+    expect(store.value!.operacionId, key); // ausencia no prueba que no haya petición en vuelo
     g.failure = null;
     g.result = solicitudRow();
-    await r.reconciliarCreacionNoConfirmada();
+    await reiniciado.reintentarCreacionPendiente();
+    expect(g.args!['operacion_id'], key);
+    expect(store.value, isNull);
+    await r.dispose(); await reiniciado.dispose(); await g.dispose();
+  });
+  test('rechazo SQL confirmado libera intención y permite otra nueva', () async {
+    final g = FakeGateway()
+      ..failure = const PostgrestException(message: 'invalid', code: '22023');
+    final store = MemoryPending();
+    final r = SupabaseSolicitudRepository(g, pendientes: store);
+    await expectLater(r.crear([TipoMaterial.PAPEL], null, Ubicacion(direccion: 'C')),
+        throwsA(isA<Fallo>()));
+    expect(store.value, isNull);
+    g.failure = null;
+    g.result = solicitudRow();
     await r.crear([TipoMaterial.PAPEL], null, Ubicacion(direccion: 'C'));
     expect(g.rpcs, 2);
-    await r.dispose();
-    await g.dispose();
+    await r.dispose(); await g.dispose();
   });
   test(
     'reconciliación en vuelo no devuelve datos tras cambiar identidad',
@@ -99,23 +126,16 @@ void main() {
     expect(g.args, {'solicitud_id': 's', 'estado_esperado': 'PENDIENTE'});
     await g.dispose();
   });
-  test('creación incierta bloquea reintento ciego y reconsulta', () async {
-    final g = FakeGateway()
-      ..failure = TimeoutException('lost')
-      ..rows = [solicitudRow()];
-    final r = SupabaseSolicitudRepository(g);
-    await expectLater(
-      r.crear([TipoMaterial.PAPEL], null, Ubicacion(direccion: 'C')),
-      throwsA(isA<Fallo>()),
-    );
-    await expectLater(
-      r.crear([TipoMaterial.PAPEL], null, Ubicacion(direccion: 'C')),
-      throwsA(isA<Fallo>()),
-    );
-    expect(g.rpcs, 1);
+  test('reconciliación encuentra exactamente la intención y la limpia', () async {
+    final g = FakeGateway()..failure = TimeoutException('lost');
+    final store = MemoryPending();
+    final r = SupabaseSolicitudRepository(g, pendientes: store);
+    await expectLater(r.crear([TipoMaterial.PAPEL], null, Ubicacion(direccion: 'C')),
+        throwsA(isA<Fallo>()));
+    g.rows = [solicitudRow()..['operacion_id'] = store.value!.operacionId];
     expect(await r.reconciliarCreacionNoConfirmada(), hasLength(1));
-    expect(g.query!.filtros, {'ciudadano_uid': 'u'});
-    await g.dispose();
+    expect(store.value, isNull);
+    await r.dispose(); await g.dispose();
   });
   test('lecturas y filtro material se delegan al servidor', () async {
     final g = FakeGateway()..rows = [solicitudRow()];

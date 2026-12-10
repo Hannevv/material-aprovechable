@@ -16,6 +16,18 @@ Future<void> until(bool Function() f) async {
   }
 }
 
+class LivePending implements CreacionPendienteStore {
+  CreacionPendiente? value;
+  @override
+  Future<CreacionPendiente?> leer(String uid) async => value?.uid == uid ? value : null;
+  @override
+  Future<void> guardar(CreacionPendiente p) async { value = p; }
+  @override
+  Future<void> eliminar(String uid, String id) async {
+    if (value?.uid == uid && value?.operacionId == id) value = null;
+  }
+}
+
 void main() {
   final path = Platform.environment['LIVE_FIXTURES'];
   test(
@@ -35,7 +47,7 @@ void main() {
             email: data[role]['email'],
             password: data[role]['password'],
           );
-          repos[role] = SupabaseSolicitudRepository(SupabaseGateway(client));
+          repos[role] = SupabaseSolicitudRepository(SupabaseGateway(client), pendientes: LivePending());
           raw[role] = [];
           final ready = Completer<void>();
           client

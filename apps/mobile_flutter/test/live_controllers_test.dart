@@ -19,6 +19,18 @@ Future<void> until(bool Function() condition) async {
   }
 }
 
+class LivePending implements CreacionPendienteStore {
+  CreacionPendiente? value;
+  @override
+  Future<CreacionPendiente?> leer(String uid) async => value?.uid == uid ? value : null;
+  @override
+  Future<void> guardar(CreacionPendiente p) async { value = p; }
+  @override
+  Future<void> eliminar(String uid, String id) async {
+    if (value?.uid == uid && value?.operacionId == id) value = null;
+  }
+}
+
 class Runtime {
   final SupabaseClient client;
   late final Gateway gateway;
@@ -31,7 +43,7 @@ class Runtime {
     gateway = perderRespuesta
         ? RespuestaPerdida(SupabaseGateway(client))
         : SupabaseGateway(client);
-    repo = SupabaseSolicitudRepository(gateway);
+    repo = SupabaseSolicitudRepository(gateway, pendientes: LivePending());
     final u = SupabaseUsuarioRepository(gateway);
     auth = AuthService(SupabaseAuthRepository(gateway, u), u);
     solicitudes = SolicitudService(repo, SupabaseHistorialRepository(gateway));
@@ -61,7 +73,7 @@ class RespuestaPerdida implements Gateway {
   @override
   Future<Map<String, dynamic>> rpc(String n, Map<String, dynamic> a) async {
     final r = await delegate.rpc(n, a);
-    if (n == 'crear_solicitud' && perder) {
+    if (n == 'crear_solicitud_idempotente' && perder) {
       perder = false;
       throw TimeoutException('Respuesta descartada por prueba');
     }
@@ -271,22 +283,13 @@ void main() {
         await c.entrar(d['ciudadano']['email'], d['ciudadano']['password']);
         final marca = 'ambigua-${DateTime.now().microsecondsSinceEpoch}';
         await c.crear([TipoMaterial.CARTON], marca, false, 'Calle integración');
-        expect(c.noConfirmado, isTrue);
+        expect(c.noConfirmado, isFalse);
         expect(c.reconciliado, isTrue);
         expect(
           c.lista.where((s) => s.descripcionMaterial == marca),
           hasLength(1),
         );
-        await c.crear([TipoMaterial.CARTON], marca, false, 'Calle integración');
-        expect(
-          c.lista.where((s) => s.descripcionMaterial == marca),
-          hasLength(1),
-        );
-        c.resolverAmbigua();
-        expect(
-          c.noConfirmado,
-          isFalse,
-        ); // usuario encontró la solicitud: no vuelve a enviarla
+        expect(c.noConfirmado, isFalse); // intención exacta encontrada; no se reenvía
       } finally {
         c.dispose();
         await r.dispose();

@@ -39,7 +39,7 @@ Future<void> iniciar() async {
   final gateway = SupabaseGateway(client);
   final usuarios = SupabaseUsuarioRepository(gateway);
   final auth = AuthService(SupabaseAuthRepository(gateway, usuarios), usuarios);
-  final repo = SupabaseSolicitudRepository(gateway);
+  final repo = SupabaseSolicitudRepository(gateway, pendientes: PreferenciasCreacionPendienteStore());
   final solicitudes = SolicitudService(
     repo,
     SupabaseHistorialRepository(gateway),
