@@ -1,5 +1,7 @@
 # Decisiones y alcance de las fases 1–4
 
+> Documento histórico de las fases 1–4. Las referencias a trabajo futuro describen el estado de ese checkpoint, no el estado actual de `wip/creacion-idempotente`. Para el incremento posterior y su validación Windows, véanse [creación idempotente](creacion-idempotente.md) y [su evidencia](evidencias/creacion-idempotente/validacion-windows.md).
+
 ## Fuentes
 
 Se utilizó la especificación técnica aprobada adjunta y las correcciones explícitas del usuario, incluidas en `Texto pegado.txt` de esta iteración. Los DOCX autoritativos mencionados anteriormente no fueron adjuntados; su comparación permanece pendiente. No se atribuye contenido a esos archivos. Los Markdown leídos en la planificación sirven como contexto provisional donde no han sido corregidos; no se certifica equivalencia con los DOCX.
