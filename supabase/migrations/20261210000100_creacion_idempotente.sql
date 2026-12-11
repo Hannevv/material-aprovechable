@@ -1,7 +1,7 @@
 -- Identifica una intención de creación por ciudadano, sin confiar en un UID enviado.
 alter table public.solicitudes add column operacion_id uuid;
-create unique index solicitudes_ciudadano_operacion_unica
- on public.solicitudes(ciudadano_uid, operacion_id);
+alter table public.solicitudes
+ add constraint solicitudes_ciudadano_operacion_unica unique (ciudadano_uid, operacion_id);
 
 create function public.crear_solicitud_idempotente(
  operacion_id uuid, materiales public.tipo_material[], descripcion text default null,
@@ -29,7 +29,7 @@ begin
   nullif(btrim(crear_solicitud_idempotente.descripcion),''),
   crear_solicitud_idempotente.direccion,crear_solicitud_idempotente.latitud,
   crear_solicitud_idempotente.longitud)
- on conflict (ciudadano_uid,operacion_id) do nothing
+ on conflict on constraint solicitudes_ciudadano_operacion_unica do nothing
  returning * into s;
  if found then
   insert into public.solicitud_materiales(solicitud_id,tipo_material)
