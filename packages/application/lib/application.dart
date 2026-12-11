@@ -67,6 +67,10 @@ class SolicitudService {
     TipoMaterial? m,
   ) => solicitudes.observarPorFiltro(e, m);
   void reconciliarVistas() => solicitudes.reconciliarVistas();
+  Future<CreacionPendiente?> creacionPendiente() =>
+      solicitudes.creacionPendiente();
+  Future<Solicitud> reintentarCreacionPendiente() =>
+      solicitudes.reintentarCreacionPendiente();
   Future<List<Solicitud>> reconciliarCreacionNoConfirmada() =>
       solicitudes.reconciliarCreacionNoConfirmada();
 }

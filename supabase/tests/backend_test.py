@@ -353,10 +353,37 @@ class Backend(unittest.TestCase):
         self.denied(R1,'marcar_recolectada',(sid,))
         self.assertEqual(scalar('select estado from public.solicitudes where id=%s',(sid,)),'ASIGNADA')
 
+    def test_creacion_idempotente_por_ciudadano_y_materiales(self):
+        key = str(uuid.uuid4())
+        with db(C1) as c:
+            first = c.execute('select (public.crear_solicitud_idempotente(%s,%s,%s,%s,%s,%s)).id',
+                        (key, ['PAPEL','METAL'], None, 'Calle', None, None)).fetchone()[0]
+            second = c.execute('select (public.crear_solicitud_idempotente(%s,%s,%s,%s,%s,%s)).id',
+                         (key, ['METAL','PAPEL'], None, 'Calle', None, None)).fetchone()[0]
+            self.assertEqual(first, second)
+        self.assertEqual(scalar('select count(*) from public.solicitudes where operacion_id=%s',(key,)),1)
+        self.assertEqual(scalar('select count(*) from public.solicitud_materiales where solicitud_id=%s',(first,)),2)
+        with db(C2) as c:
+            other = c.execute('select (public.crear_solicitud_idempotente(%s,%s,%s,%s,%s,%s)).id',
+                        (key, ['PAPEL'], None, 'Otra calle', None, None)).fetchone()[0]
+            self.assertNotEqual(first,other)
+        with self.assertRaises(psycopg.errors.InvalidParameterValue):
+            with db(C1) as c:
+                rpc(c,'crear_solicitud_idempotente',
+                    (key,['VIDRIO'],None,'Calle',None,None))
+
+    def test_creacion_idempotente_revierte_materiales_invalidos(self):
+        key = str(uuid.uuid4())
+        with self.assertRaises(psycopg.Error):
+            with db(C1) as c:
+                rpc(c,'crear_solicitud_idempotente',
+                    (key,['PAPEL','NO_EXISTE'],None,'Calle',None,None))
+        self.assertEqual(scalar('select count(*) from public.solicitudes where operacion_id=%s',(key,)),0)
+
     def test_public_rpc_surface_and_search_path(self):
         with db() as c:
             names=c.execute("select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef order by 1").fetchall()
-            self.assertEqual([n[0] for n in names],sorted(['_crear_perfil_reciclador_con_app','crear_perfil_ciudadano','crear_solicitud','crear_reciclador_sin_app','actualizar_reciclador','cambiar_estado_reciclador','asignar_solicitud','marcar_recolectada','cancelar_solicitud']))
+            self.assertEqual([n[0] for n in names],sorted(['_crear_perfil_reciclador_con_app','crear_perfil_ciudadano','crear_solicitud','crear_solicitud_idempotente','crear_reciclador_sin_app','actualizar_reciclador','cambiar_estado_reciclador','asignar_solicitud','marcar_recolectada','cancelar_solicitud']))
             for name,oid,config in c.execute("select p.proname,p.oid,p.proconfig from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef"):
                 self.assertIn('search_path=""',config)
                 self.assertFalse(c.execute("select has_function_privilege('anon',%s,'execute')",(oid,)).fetchone()[0])

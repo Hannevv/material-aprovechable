@@ -8,10 +8,10 @@ Usa Windows 10/11 **x64** compatible con Docker Desktop/WSL2; preferiblemente Wi
 
 | Herramienta | Versión / configuración |
 |---|---|
-| Git for Windows | 2.x; necesario para Flutter y para clonar el bundle suministrado |
+| Git for Windows | 2.x; necesario para Flutter y para clonar el repositorio |
 | Flutter | **3.38.3 stable**, la versión usada en el checkpoint |
 | Dart | **3.10.1**, incluido en Flutter; no instalar otro Dart separado |
-| Supabase CLI | **2.75.0** para reproducir la configuración existente; binario Windows x64 |
+| Supabase CLI | **3.2.0**, versión usada en la validación Windows de este incremento; binario Windows x64 |
 | Docker Desktop | Edición estable compatible con tu Windows, WSL2 y **Linux containers**. El proyecto no fija versión Desktop; aquí se usó Docker Engine Linux 29.9.2, no Desktop Windows |
 | Python | **3.12.x** con launcher `py`; preparación local y tests SQL/HTTP |
 | Chrome o Edge | Navegador estable actualizado; `flutter devices` debe detectarlo |
@@ -22,39 +22,22 @@ Usa Windows 10/11 **x64** compatible con Docker Desktop/WSL2; preferiblemente Wi
 | Deno | **2.5.6**, solo para ejecutar unitarias de Edge con `deno test`; no hace falta para servir Edge mediante CLI/Docker |
 | Node/Playwright | No necesarios para ejecutar las apps ni Supabase con el binario CLI. Solo para el harness Chromium histórico: Playwright 1.62.1 y navegador instalado |
 
-Reserva varias decenas de GB para Docker, Android, Flutter y cachés (recomendación: **30–40 GB libres**, no un mínimo garantizado). El workspace de desarrollo no pudo arrancar la distribución completa de Supabase por espacio. **Esta guía y los helpers no han sido ejecutados en Windows ni certifican el arranque CLI completo**; se comprobó la generación de configuración y los límites de seguridad mediante pruebas unitarias.
+Reserva varias decenas de GB para Docker, Android, Flutter y cachés (recomendación: **30–40 GB libres**, no un mínimo garantizado). El workspace de desarrollo original no pudo arrancar la distribución completa de Supabase por espacio; posteriormente, en Windows, se ejecutaron Supabase CLI 3.2.0, `db reset`, pruebas backend y HTTP, Edge y un recorrido manual. Los resultados reportados están en [la evidencia de validación](evidencias/creacion-idempotente/validacion-windows.md). Los helpers de esta guía tienen pruebas unitarias previas; su ejecución completa no se atribuye a esa validación.
 
 ## 2. Obtener el proyecto completo
 
-La entrega incluye:
-
-- `material-aprovechable-windows.zip`: todos los archivos versionados del checkpoint, incluidos apps, paquetes, migraciones, Edge, pruebas, documentación y licencias. No incluye SDK, node_modules, builds, bases Docker, usuarios de prueba, claves generadas ni archivos locales ignorados.
-- `material-aprovechable.bundle`: historia Git completa hasta este checkpoint, sin remoto público. Permite clonar localmente sin GitHub.
-- `SHA256SUMS.txt`: sumas SHA-256 de ambos archivos. Comprueba un archivo con `Get-FileHash -Algorithm SHA256` y compara con la suma entregada.
-
-Descarga los archivos desde los enlaces de la entrega a tu carpeta Descargas. **No uses la ruta `/workspace/...` en tu PC**: esa ruta pertenece al entorno remoto.
-
-Opción ZIP:
-
-```powershell
-New-Item -ItemType Directory -Force C:\src | Out-Null
-Expand-Archive "$env:USERPROFILE\Downloads\material-aprovechable-windows.zip" C:\src
-Set-Location C:\src\material-aprovechable
-```
-
-Opción Git bundle, alternativa al ZIP (elige solo una):
+Clona el repositorio y selecciona la rama validada de este incremento:
 
 ```powershell
 New-Item -ItemType Directory -Force C:\src | Out-Null
 Set-Location C:\src
-git clone "$env:USERPROFILE\Downloads\material-aprovechable.bundle" material-aprovechable
+git clone https://github.com/Hannevv/material-aprovechable.git material-aprovechable
 Set-Location .\material-aprovechable
-# git clone crea origin apuntando al archivo local; es opcional eliminarlo:
-git remote remove origin
+git switch wip/creacion-idempotente
 git log -1 --oneline
 ```
 
-No hay URL de repositorio remoto configurada por esta entrega. Si solo obtienes acceso al filesystem del workspace, la raíz del repo es `/workspace/work/material-aprovechable`; `git archive HEAD` o `git bundle create archivo.bundle --all` reproducen los exportables sin copiar archivos ignorados.
+No uses la ruta `/workspace/...` en tu PC: pertenece al entorno remoto. Una descarga ZIP desde GitHub contiene solo los archivos de la rama seleccionada y no el historial Git.
 
 ## 3. Instalar herramientas
 
@@ -87,7 +70,7 @@ Supabase CLI nativo, sin instalación npm global:
 
 ```powershell
 New-Item -ItemType Directory -Force C:\tools\supabase | Out-Null
-Invoke-WebRequest https://github.com/supabase/cli/releases/download/v2.75.0/supabase_windows_amd64.tar.gz -OutFile "$env:TEMP\supabase_windows_amd64.tar.gz"
+Invoke-WebRequest https://github.com/supabase/cli/releases/download/v3.2.0/supabase_windows_amd64.tar.gz -OutFile "$env:TEMP\supabase_windows_amd64.tar.gz"
 tar -xzf "$env:TEMP\supabase_windows_amd64.tar.gz" -C C:\tools\supabase
 $env:Path = "C:\tools\supabase;$env:Path"
 supabase --version
@@ -123,7 +106,7 @@ Para aplicar migraciones nuevas a una instancia local ya existente:
 supabase migration up --local
 ```
 
-**Solo si quieres recrear una instancia desechable desde cero**, usa `supabase db reset --local`: borra los datos locales (incluidas cuentas/datos de demostración). No es parte del arranque normal ni debes ejecutarlo después de haber creado tu ADMIN si quieres conservarlo. Hay seis migraciones: modelo, RLS/permisos, gestión/registro, transiciones, alta interna CON_APP y publicación Realtime.
+**Solo si quieres recrear una instancia desechable desde cero**, usa `supabase db reset --local`: borra los datos locales (incluidas cuentas/datos de demostración). No es parte del arranque normal ni debes ejecutarlo después de haber creado tu ADMIN si quieres conservarlo. Hay siete migraciones: modelo, RLS/permisos, gestión/registro, transiciones, alta interna CON_APP, publicación Realtime y creación idempotente.
 
 Crea el entorno Python y genera configuración:
 
@@ -243,7 +226,7 @@ foreach ($p in @('packages\infrastructure_mobile','apps\mobile_flutter','apps\ad
 py -3.12 scripts\local\test_preparar.py
 ```
 
-Sin `LIVE_FIXTURES`, los tests live se **omiten**: no equivalen a integraciones aprobadas. La suite móvil ordinaria incluye 24 pruebas de controlador/widget y omite dos recorridos reales; core Supabase omite uno. Los fakes GPS/mapas no certifican hardware ni proveedor de tiles.
+Sin `LIVE_FIXTURES`, los tests live se **omiten**: no equivalen a integraciones aprobadas. En la validación Windows reportada para esta rama, móvil aprobó 26 pruebas y omitió dos; `infrastructure_supabase` aprobó 23 y omitió una. Los fakes GPS/mapas no certifican hardware ni proveedor de tiles.
 
 Backend con Supabase CLI, en instancia local **dedicada a pruebas**:
 
@@ -310,7 +293,7 @@ No pongas SERVICE_ROLE_KEY, DB_URL o JWT_SECRET en un archivo usado por `--dart-
 - Mapas vacíos: comprueba proveedor/URL/atribución/conexión; una dirección manual no debe mostrar mapa.
 - Espacio insuficiente: libera cachés e imágenes de prueba que no necesites, sin borrar datos valiosos. Este fue un bloqueo real del entorno de desarrollo.
 
-Pendientes externos: ejecución real Windows de esta guía, stack completo CLI, builds/ejecución Android/iOS, GPS real, recuperación durable de creación ambigua, compensaciones de resultado incierto y validación integral RF/HU/QAW. Preparar ejecución local no los declara aprobados.
+Pendientes externos: ejecución automatizada del harness histórico `LIVE_FIXTURES` en el CLI estándar, GPS real, builds y ejecución de plataforma no cubiertos por el recorrido manual, compensaciones de resultado incierto fuera de los casos ya probados y validación integral RF/HU/QAW. La recuperación durable tras reinicio normal fue validada en pruebas; borrado de datos, desinstalación y fallos físicos de almacenamiento siguen fuera de esa garantía.
 
 
 ## 12. Comprobaciones de esta preparación

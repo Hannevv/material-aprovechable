@@ -92,26 +92,20 @@ class _HomeState extends State<_Home> {
             MaterialBanner(
               content: Text(
                 c.reconciliado
-                    ? 'Consulta actualizada. Revisa si tu solicitud aparece antes de enviar otra.'
-                    : 'Resultado no confirmado. No vuelvas a enviar hasta consultar tus solicitudes.',
+                    ? 'Consulta realizada. Si no aparece, reenvía la misma operación guardada.'
+                    : 'Estamos verificando si la solicitud fue registrada.',
               ),
               actions: [
                 TextButton(
+                  key: const Key('consultar_creacion_ambigua'),
                   onPressed: c.reconciliarAmbigua,
                   child: const Text('Consultar solicitudes'),
                 ),
                 if (c.reconciliado)
                   TextButton(
-                    onPressed: () async {
-                      if (await confirmar(
-                        context,
-                        'Revisar resultado',
-                        '¿Revisaste las solicitudes y resolviste si el registro anterior existe? Solo envía otro si corresponde.',
-                      )) {
-                        c.resolverAmbigua();
-                      }
-                    },
-                    child: const Text('Ya revisé el resultado'),
+                    key: const Key('reintentar_creacion_ambigua'),
+                    onPressed: c.ocupado ? null : c.reintentarPendiente,
+                    child: const Text('Reintentar la misma operación'),
                   ),
               ],
             ),

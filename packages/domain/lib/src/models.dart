@@ -137,6 +137,7 @@ class HistorialEstado {
 
 class Solicitud {
   final String id, ciudadanoId;
+  final String? operacionId;
   final List<TipoMaterial> materiales;
   final String? descripcionMaterial;
   final Ubicacion ubicacion;
@@ -147,6 +148,7 @@ class Solicitud {
   Solicitud({
     required this.id,
     required this.ciudadanoId,
+    this.operacionId,
     required List<TipoMaterial> materiales,
     required this.ubicacion,
     required this.fechaCreacion,
@@ -180,6 +182,7 @@ class Solicitud {
   Solicitud _copiar(EstadoSolicitud e, String? r, DateTime? f) => Solicitud(
     id: id,
     ciudadanoId: ciudadanoId,
+    operacionId: operacionId,
     materiales: materiales,
     ubicacion: ubicacion,
     fechaCreacion: fechaCreacion,

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 import 'package:domain/domain.dart';
 import 'gateway.dart';
@@ -91,8 +92,20 @@ class SupabaseSolicitudRepository implements SolicitudRepository {
   }
 
   Future<void> dispose() => _reconciliaciones.close();
-  String? _creacionNoConfirmadaUid;
-  SupabaseSolicitudRepository(this.db);
+  final CreacionPendienteStore? pendientes;
+  SupabaseSolicitudRepository(this.db, {this.pendientes});
+  void _exigirIdentidad(String uid) {
+    if (db.uid != uid) {
+      throw const Fallo(TipoFallo.autorizacion, 'La sesión cambió');
+    }
+  }
+  String _nuevoId() {
+    final b = List<int>.generate(16, (_) => Random.secure().nextInt(256));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    final h = b.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
+    return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';
+  }
   Future<List<Solicitud>> _listar({
     Map<String, Object> filtros = const {},
   }) async => (await db.leer(
@@ -104,56 +117,90 @@ class SupabaseSolicitudRepository implements SolicitudRepository {
       ascendente: false,
     ),
   )).map(solicitudDe).toList();
-  @override
-  Future<Solicitud> crear(List<TipoMaterial> m, String? d, Ubicacion u) async {
-    if (_creacionNoConfirmadaUid == db.uid && db.uid != null)
-      throw const Fallo(
-        TipoFallo.noConfirmado,
-        'Existe una creación no confirmada: reconciliar antes de continuar',
-      );
-    final uid = db.uid;
+  Future<Solicitud> _enviar(CreacionPendiente p) async {
+    _exigirIdentidad(p.uid);
+    Map<String, dynamic> row;
     try {
-      final row = await proteger(
-        () => db.rpc('crear_solicitud', {
-          'materiales': m.map((v) => v.name).toList(),
-          'descripcion': d,
-          'direccion': u.direccion,
-          'latitud': u.latitud,
-          'longitud': u.longitud,
-        }),
-        mutacion: true,
-      );
-      // No depender de una segunda consulta para confirmar una creación ya confirmada.
-      reconciliarVistas();
-      return solicitudDe({
-        ...row,
-        'solicitud_materiales': m
-            .toSet()
-            .map((v) => {'tipo_material': v.name})
-            .toList(),
-      });
+      row = await proteger(() => db.rpc('crear_solicitud_idempotente', {
+      'operacion_id': p.operacionId,
+      'materiales': p.materiales.map((v) => v.name).toList(),
+      'descripcion': p.descripcion,
+      'direccion': p.ubicacion.direccion,
+      'latitud': p.ubicacion.latitud,
+      'longitud': p.ubicacion.longitud,
+      }), mutacion: true);
     } on Fallo catch (e) {
-      if (e.tipo == TipoFallo.noConfirmado) _creacionNoConfirmadaUid = uid;
+      _exigirIdentidad(p.uid);
+      if (e.tipo == TipoFallo.validacion || e.tipo == TipoFallo.autorizacion) {
+        await pendientes?.eliminar(p.uid, p.operacionId);
+      } else {
+        throw const Fallo(TipoFallo.noConfirmado,
+            'Estamos verificando si la solicitud fue registrada');
+      }
       rethrow;
     }
+    _exigirIdentidad(p.uid);
+    final result = solicitudDe({...row, 'solicitud_materiales': p.materiales.toSet()
+      .map((v) => {'tipo_material': v.name}).toList()});
+    await pendientes?.eliminar(p.uid, p.operacionId);
+    _exigirIdentidad(p.uid);
+    reconciliarVistas();
+    return result;
   }
 
   @override
-  Future<List<Solicitud>>
-  reconciliarCreacionNoConfirmada() => proteger(() async {
+  Future<CreacionPendiente?> creacionPendiente() async {
+    final uid = db.uid;
+    if (uid == null || pendientes == null) return null;
+    final pendiente = await pendientes!.leer(uid);
+    _exigirIdentidad(uid);
+    return pendiente;
+  }
+
+  @override
+  Future<Solicitud> crear(List<TipoMaterial> m, String? d, Ubicacion u) async {
     final uid = db.uid;
     if (uid == null) throw const Fallo(TipoFallo.autorizacion, 'Sin sesión');
+    final anterior = await pendientes?.leer(uid);
+    _exigirIdentidad(uid);
+    if (anterior != null) throw const Fallo(
+      TipoFallo.noConfirmado, 'Existe una creación pendiente de reconciliación');
+    final p = CreacionPendiente(uid, _nuevoId(), List.unmodifiable(m), d, u);
+    // Fallar cerrado: no enviar nada si la intención no pudo guardarse.
+    if (pendientes == null) throw const Fallo(TipoFallo.servicio, 'Almacenamiento local no disponible');
+    await pendientes!.guardar(p);
+    _exigirIdentidad(uid);
+    return _enviar(p);
+  }
+
+  @override
+  Future<Solicitud> reintentarCreacionPendiente() async {
+    final p = await creacionPendiente();
+    if (p == null) throw const Fallo(TipoFallo.validacion, 'No hay creación pendiente');
+    return _enviar(p); // Misma intención y mismos datos, nunca una solicitud nueva.
+  }
+
+  @override
+  Future<List<Solicitud>> reconciliarCreacionNoConfirmada() => proteger(() async {
+    final uid = db.uid;
+    if (uid == null) throw const Fallo(TipoFallo.autorizacion, 'Sin sesión');
+    final p = await pendientes?.leer(uid);
+    _exigirIdentidad(uid);
     final rows = await _listar(filtros: {'ciudadano_uid': uid});
-    if (uid != db.uid)
-      throw const Fallo(TipoFallo.autorizacion, 'La sesión cambió');
-    // La UI exige revisión explícita tras esta consulta completada. No se reintenta aquí.
-    // Esto no ofrece idempotencia durable entre reinicios.
-    _creacionNoConfirmadaUid = null;
+    _exigirIdentidad(uid);
+    // La ausencia no prueba que una petición anterior no siga en vuelo.
+    if (p != null && rows.any((s) => s.operacionId == p.operacionId)) {
+      await pendientes!.eliminar(uid, p.operacionId);
+      _exigirIdentidad(uid);
+    }
     return rows;
   });
   @override
   Future<Solicitud> obtenerPorId(String id) => proteger(() async {
+    final uid = db.uid;
+    if (uid == null) throw const Fallo(TipoFallo.autorizacion, 'Sin sesión');
     final rows = await _listar(filtros: {'id': id});
+    _exigirIdentidad(uid);
     if (rows.isEmpty)
       throw const Fallo(TipoFallo.autorizacion, 'No autorizado');
     return rows.single;

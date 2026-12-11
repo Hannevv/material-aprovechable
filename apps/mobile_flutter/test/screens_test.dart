@@ -200,14 +200,19 @@ void main() {
     expect(find.text('Solicitud s'), findsNothing);
     expect(find.text('Ingresar'), findsOneWidget);
   });
-  testWidgets('ambigüedad mantiene envío deshabilitado hasta revisar', (
+  testWidgets('ambigüedad bloquea nueva intención y permite reintentar la misma', (
     t,
   ) async {
     await c.entrar('c@example.com', 'p');
     f.solicitudes.ambiguo = true;
     await c.crear([TipoMaterial.PAPEL], '', false, 'C');
     await app(t);
-    expect(find.text('Ya revisé el resultado'), findsOneWidget);
+    expect(c.noConfirmado, isTrue);
+    expect(find.textContaining('Consulta realizada.'), findsOneWidget);
+    final consultar = find.byKey(const Key('consultar_creacion_ambigua'));
+    final reintentar = find.byKey(const Key('reintentar_creacion_ambigua'));
+    expect(consultar, findsOneWidget);
+    expect(reintentar, findsOneWidget);
     await t.tap(find.text('Nueva solicitud'));
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Registrar solicitud'));
@@ -219,9 +224,14 @@ void main() {
           .onPressed,
       isNull,
     );
-    await t.tap(find.text('Ya revisé el resultado'));
+    await t.tap(consultar);
     await t.pumpAndSettle();
-    await t.tap(find.text('Confirmar'));
+    expect(c.noConfirmado, isTrue);
+    expect(t.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Registrar solicitud'),
+    ).onPressed, isNull);
+    f.solicitudes.ambiguo = false;
+    await t.tap(reintentar);
     await t.pumpAndSettle();
     expect(c.noConfirmado, isFalse);
   });

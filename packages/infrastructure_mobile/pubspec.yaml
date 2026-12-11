@@ -9,6 +9,8 @@ dependencies:
   domain:
     path: ../domain
   geolocator: ^14.0.2
+  shared_preferences: ^2.5.3
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  shared_preferences_platform_interface: ^2.4.0

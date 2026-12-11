@@ -168,18 +168,27 @@ void main() {
       expect(c.reconciliado, isTrue);
       await c.crear([TipoMaterial.PAPEL], '', false, 'C');
       expect(f.solicitudes.creaciones, 1);
-      c.resolverAmbigua();
       f.solicitudes.ambiguo = false;
-      await c.crear([TipoMaterial.PAPEL], '', false, 'C');
+      await c.reintentarPendiente();
       expect(f.solicitudes.creaciones, 2);
     },
   );
+  test('controlador nuevo restaura bloqueo de intención pendiente', () async {
+    await c.entrar('c@example.com', 'p');
+    f.solicitudes.ambiguo = true;
+    await c.crear([TipoMaterial.PAPEL], '', false, 'C');
+    final otro = MobileController(f.authService, f.solicitudService, f.gps);
+    await otro.entrar('c@example.com', 'p');
+    expect(otro.noConfirmado, isTrue);
+    await otro.crear([TipoMaterial.PAPEL], '', false, 'C');
+    expect(f.solicitudes.creaciones, 1);
+    otro.dispose();
+  });
   test('consulta fallida no habilita reintento ambiguo', () async {
     await c.entrar('c@example.com', 'p');
     f.solicitudes.ambiguo = true;
     f.solicitudes.consultaFalla = true;
     await c.crear([TipoMaterial.PAPEL], '', false, 'C');
-    c.resolverAmbigua();
     expect(c.noConfirmado, isTrue);
     expect(c.reconciliado, isFalse);
   });

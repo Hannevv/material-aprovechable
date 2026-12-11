@@ -22,6 +22,7 @@ Reciclador recicladorDe(Map<String, dynamic> m) => Reciclador(
 Solicitud solicitudDe(Map<String, dynamic> m) => Solicitud(
   id: m['id'],
   ciudadanoId: m['ciudadano_uid'],
+  operacionId: m['operacion_id'],
   materiales: (m['solicitud_materiales'] as List)
       .map((x) => TipoMaterial.values.byName(x['tipo_material']))
       .toList(),

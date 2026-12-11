@@ -180,6 +180,15 @@ class FakeSolicitudes implements SolicitudRepository, HistorialRepository {
   }
 
   @override
+  Future<CreacionPendiente?> creacionPendiente() async =>
+      ambiguo ? CreacionPendiente('u', 'test-operation', [TipoMaterial.PAPEL], null,
+          Ubicacion(direccion: 'C')) : null;
+  @override
+  Future<Solicitud> reintentarCreacionPendiente() async {
+    if (ambiguo) throw const Fallo(TipoFallo.noConfirmado, 'No confirmado');
+    return crear([TipoMaterial.PAPEL], null, Ubicacion(direccion: 'C'));
+  }
+  @override
   Future<List<Solicitud>> reconciliarCreacionNoConfirmada() async {
     reconciliaciones++;
     if (consultaFalla)
