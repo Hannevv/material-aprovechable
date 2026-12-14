@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:domain/domain.dart';
 import 'admin_controller.dart';
 import 'ui_common.dart';
@@ -7,7 +8,13 @@ import 'ui_common.dart';
 class AdminApp extends StatefulWidget {
   final AdminController controller;
   final MapConfig maps;
-  const AdminApp({super.key, required this.controller, required this.maps});
+  final TileProvider? tileProvider;
+  const AdminApp({
+    super.key,
+    required this.controller,
+    required this.maps,
+    this.tileProvider,
+  });
   @override
   State<AdminApp> createState() => _AdminAppState();
 }
@@ -45,6 +52,7 @@ class _AdminAppState extends State<AdminApp> with WidgetsBindingObserver {
               key: ValueKey(widget.controller.usuario!.uid),
               controller: widget.controller,
               maps: widget.maps,
+              tileProvider: widget.tileProvider,
             ),
     ),
   );
@@ -53,7 +61,13 @@ class _AdminAppState extends State<AdminApp> with WidgetsBindingObserver {
 class _Panel extends StatefulWidget {
   final AdminController controller;
   final MapConfig maps;
-  const _Panel({super.key, required this.controller, required this.maps});
+  final TileProvider? tileProvider;
+  const _Panel({
+    super.key,
+    required this.controller,
+    required this.maps,
+    this.tileProvider,
+  });
   @override
   State<_Panel> createState() => _PanelState();
 }
@@ -109,7 +123,11 @@ class _PanelState extends State<_Panel> {
               Avisos(c),
               Expanded(
                 child: pagina == 0
-                    ? _Solicitudes(controller: c, maps: widget.maps)
+                    ? _Solicitudes(
+                        controller: c,
+                        maps: widget.maps,
+                        tileProvider: widget.tileProvider,
+                      )
                     : _Recicladores(controller: c),
               ),
             ],
@@ -123,7 +141,55 @@ class _PanelState extends State<_Panel> {
 class _Solicitudes extends StatelessWidget {
   final AdminController controller;
   final MapConfig maps;
-  const _Solicitudes({required this.controller, required this.maps});
+  final TileProvider? tileProvider;
+  const _Solicitudes({
+    required this.controller,
+    required this.maps,
+    this.tileProvider,
+  });
+  void seleccionarDesdeMapa(String id) {
+    controller.seleccionarSolicitud(id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_mostrarSolicitudSeleccionada(id));
+    });
+  }
+
+  Future<void> _mostrarSolicitudSeleccionada(String id) async {
+    final detalle = const GlobalObjectKey(
+      'detalle-solicitud-seleccionada',
+    ).currentContext;
+    if (detalle != null) {
+      await Scrollable.ensureVisible(
+        detalle,
+        duration: const Duration(milliseconds: 200),
+      );
+    }
+    if (controller.solicitudSeleccionadaId != id) return;
+    final tarjeta = const GlobalObjectKey(
+      'solicitud-seleccionada',
+    ).currentContext;
+    if (tarjeta != null) {
+      await Scrollable.ensureVisible(
+        tarjeta,
+        duration: const Duration(milliseconds: 200),
+      );
+    }
+  }
+
+  void seleccionarDesdeLista(String id) {
+    controller.seleccionarSolicitud(id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = const GlobalObjectKey('mapa-operativo').currentContext;
+      if (target != null)
+        unawaited(
+          Scrollable.ensureVisible(
+            target,
+            duration: const Duration(milliseconds: 200),
+          ),
+        );
+    });
+  }
+
   Future<void> asignar(BuildContext context, Solicitud s) async {
     final c = controller;
     await c.ejecutar(c.cargarRecicladores);
@@ -216,6 +282,11 @@ class _Solicitudes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
+    final filas = [...c.lista];
+    final seleccionada = filas.indexWhere(
+      (s) => s.id == c.solicitudSeleccionadaId,
+    );
+    if (seleccionada > 0) filas.insert(0, filas.removeAt(seleccionada));
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -260,10 +331,55 @@ class _Solicitudes extends StatelessWidget {
         const SizedBox(height: 16),
         if (c.cargandoLista)
           const Center(child: CircularProgressIndicator())
-        else if (c.lista.isEmpty)
+        else if (c.lista.isEmpty && c.errorConexion == null)
           const Text('No hay solicitudes con estos filtros.'),
-        for (final s in c.lista)
+        if (!c.cargandoLista && c.lista.isNotEmpty) ...[
+          OperationalMap(
+            key: const GlobalObjectKey('mapa-operativo'),
+            solicitudes: c.lista,
+            seleccionadaId: c.solicitudSeleccionadaId,
+            onSeleccionar: seleccionarDesdeMapa,
+            config: maps,
+            tileProvider: tileProvider,
+          ),
+          if (c.solicitudSeleccionada case final seleccionada?)
+            Card(
+              key: const GlobalObjectKey('detalle-solicitud-seleccionada'),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SelectableText(
+                      'Solicitud seleccionada: ${seleccionada.id}',
+                    ),
+                    Text(
+                      '${seleccionada.estado.name} · ${fecha(seleccionada.fechaCreacion)}',
+                    ),
+                    Text(materiales(seleccionada)),
+                    if (seleccionada.descripcionMaterial?.isNotEmpty ?? false)
+                      Text(seleccionada.descripcionMaterial!),
+                    Text(
+                      seleccionada.ubicacion.tieneCoordenadas
+                          ? 'Coordenadas: ${seleccionada.ubicacion.latitud}, ${seleccionada.ubicacion.longitud}'
+                          : 'Dirección: ${seleccionada.ubicacion.direccion}',
+                    ),
+                    if (seleccionada.recicladorId != null)
+                      Text('Reciclador: ${seleccionada.recicladorId}'),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 12),
+        ],
+        for (final s in filas)
           Card(
+            key: c.solicitudSeleccionadaId == s.id
+                ? const GlobalObjectKey('solicitud-seleccionada')
+                : ValueKey('solicitud-${s.id}'),
+            color: c.solicitudSeleccionadaId == s.id
+                ? Theme.of(context).colorScheme.secondaryContainer
+                : null,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -277,13 +393,23 @@ class _Solicitudes extends StatelessWidget {
                   Text('${s.estado.name} · ${fecha(s.fechaCreacion)}'),
                   if (s.descripcionMaterial?.isNotEmpty ?? false)
                     Text(s.descripcionMaterial!),
-                  if (s.ubicacion.tieneCoordenadas)
-                    ExpansionTile(
-                      title: const Text('Ver ubicación en mapa'),
-                      children: [LocationCard(s.ubicacion, maps)],
-                    )
-                  else
-                    LocationCard(s.ubicacion, maps),
+                  if (s.ubicacion.tieneCoordenadas) ...[
+                    Text(
+                      'Coordenadas: ${s.ubicacion.latitud}, ${s.ubicacion.longitud}',
+                    ),
+                    TextButton(
+                      key: Key('ver-en-mapa-${s.id}'),
+                      onPressed: () => seleccionarDesdeLista(s.id),
+                      child: const Text('Ver en mapa'),
+                    ),
+                  ] else ...[
+                    Text('Dirección: ${s.ubicacion.direccion}'),
+                    TextButton(
+                      key: Key('seleccionar-${s.id}'),
+                      onPressed: () => c.seleccionarSolicitud(s.id),
+                      child: const Text('Seleccionar solicitud'),
+                    ),
+                  ],
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
