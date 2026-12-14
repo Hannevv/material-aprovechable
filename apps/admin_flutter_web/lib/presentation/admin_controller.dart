@@ -9,6 +9,20 @@ class AdminController extends SessionController {
   EstadoSolicitud estado = EstadoSolicitud.PENDIENTE;
   TipoMaterial? material;
   List<Solicitud> lista = [];
+  String? solicitudSeleccionadaId;
+  Solicitud? get solicitudSeleccionada {
+    for (final solicitud in lista) {
+      if (solicitud.id == solicitudSeleccionadaId) return solicitud;
+    }
+    return null;
+  }
+
+  void seleccionarSolicitud(String id) {
+    if (!lista.any((solicitud) => solicitud.id == id)) return;
+    solicitudSeleccionadaId = id;
+    notifyListeners();
+  }
+
   List<Reciclador> recicladoresLista = [];
   List<HistorialEstado> historial = [];
   String? historialId;
@@ -22,6 +36,7 @@ class AdminController extends SessionController {
     unawaited(_lista?.cancel());
     _lista = null;
     lista = [];
+    solicitudSeleccionadaId = null;
     recicladoresLista = [];
     historial = [];
     historialId = null;
@@ -41,6 +56,7 @@ class AdminController extends SessionController {
   Future<void> observar() async {
     final turno = generacion, version = ++_filtroVersion;
     lista = [];
+    solicitudSeleccionadaId = null;
     cargandoLista = true;
     notifyListeners();
     final anterior = _lista;
@@ -54,6 +70,9 @@ class AdminController extends SessionController {
             if (cerrado || turno != generacion || version != _filtroVersion)
               return;
             lista = rows;
+            if (!rows.any((s) => s.id == solicitudSeleccionadaId)) {
+              solicitudSeleccionadaId = null;
+            }
             errorConexion = null;
             cargandoLista = false;
             notifyListeners();
