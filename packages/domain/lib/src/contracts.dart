@@ -66,6 +66,7 @@ abstract interface class SolicitudRepository {
     EstadoSolicitud estado,
     TipoMaterial? material,
   );
+  Future<List<Solicitud>> listarPendientesParaProximidad();
   void reconciliarVistas();
   Future<List<Solicitud>> reconciliarCreacionNoConfirmada();
   Future<CreacionPendiente?> creacionPendiente();

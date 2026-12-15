@@ -11,6 +11,59 @@ class AdminController extends SessionController {
   EstadoSolicitud estado = EstadoSolicitud.PENDIENTE;
   TipoMaterial? material;
   List<Solicitud> lista = [];
+  Solicitud? proximidadReferencia;
+  List<SolicitudProxima> proximas = [];
+  bool cargandoProximidad = false;
+  String? errorProximidad;
+  int _proximidadVersion = 0;
+
+  void cerrarProximidad() {
+    _proximidadVersion++;
+    proximidadReferencia = null;
+    proximas = [];
+    cargandoProximidad = false;
+    errorProximidad = null;
+    if (!cerrado) notifyListeners();
+  }
+
+  Future<void> consultarProximidad(Solicitud referencia) async {
+    if (cerrado ||
+        usuario == null ||
+        !lista.any(
+          (s) =>
+              s.id == referencia.id &&
+              s.estado == EstadoSolicitud.PENDIENTE &&
+              s.ubicacion.tieneCoordenadas,
+        ))
+      return;
+    proximidadReferencia = referencia;
+    await _refrescarProximidad();
+  }
+
+  Future<void> _refrescarProximidad() async {
+    final referencia = proximidadReferencia;
+    if (referencia == null || cerrado || usuario == null) return;
+    final version = ++_proximidadVersion, turno = generacion;
+    cargandoProximidad = true;
+    errorProximidad = null;
+    notifyListeners();
+    try {
+      final resultado = await solicitudes.consultarProximas(referencia);
+      if (cerrado || turno != generacion || version != _proximidadVersion)
+        return;
+      proximas = resultado;
+      cargandoProximidad = false;
+      notifyListeners();
+    } catch (e) {
+      if (cerrado || turno != generacion || version != _proximidadVersion)
+        return;
+      proximas = [];
+      cargandoProximidad = false;
+      errorProximidad = explicar(e);
+      notifyListeners();
+    }
+  }
+
   late DateTime referenciaPrioridad;
   bool ordenarPorPrioridad = false;
   Timer? _temporizadorPrioridad;
@@ -96,6 +149,11 @@ class AdminController extends SessionController {
   }
   @override
   void limpiarDatos() {
+    _proximidadVersion++;
+    proximidadReferencia = null;
+    proximas = [];
+    cargandoProximidad = false;
+    errorProximidad = null;
     _temporizadorPrioridad?.cancel();
     _temporizadorPrioridad = null;
     unawaited(_lista?.cancel());
@@ -120,6 +178,7 @@ class AdminController extends SessionController {
   }
 
   Future<void> observar() async {
+    cerrarProximidad();
     final turno = generacion, version = ++_filtroVersion;
     _temporizadorPrioridad?.cancel();
     _temporizadorPrioridad = null;
@@ -138,6 +197,19 @@ class AdminController extends SessionController {
             if (cerrado || turno != generacion || version != _filtroVersion)
               return;
             lista = rows;
+            if (proximidadReferencia case final referencia?) {
+              final vigente = rows
+                  .where((s) => s.id == referencia.id)
+                  .firstOrNull;
+              if (vigente == null ||
+                  vigente.estado != EstadoSolicitud.PENDIENTE ||
+                  !vigente.ubicacion.tieneCoordenadas) {
+                cerrarProximidad();
+              } else {
+                proximidadReferencia = vigente;
+                unawaited(_refrescarProximidad());
+              }
+            }
             referenciaPrioridad = _ahora().toUtc();
             _planificarUmbral();
             if (!rows.any((s) => s.id == solicitudSeleccionadaId)) {

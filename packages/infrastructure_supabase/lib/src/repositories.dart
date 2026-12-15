@@ -117,6 +117,48 @@ class SupabaseSolicitudRepository implements SolicitudRepository {
       ascendente: false,
     ),
   )).map(solicitudDe).toList();
+  @override
+  Future<List<Solicitud>> listarPendientesParaProximidad() => proteger(
+    () async {
+      final uid = db.uid;
+      if (uid == null) throw const Fallo(TipoFallo.autorizacion, 'Sin sesión');
+      final resultado = <Solicitud>[];
+      String? ultimoId;
+      while (true) {
+        _exigirIdentidad(uid);
+        final pagina = await db.leer(
+          Consulta(
+            'solicitudes',
+            columnas: '*,solicitud_materiales(tipo_material)',
+            filtros: {'estado': 'PENDIENTE'},
+            orden: 'id',
+            idMayorQue: ultimoId,
+            limite: 500,
+          ),
+        );
+        _exigirIdentidad(uid);
+        resultado.addAll(
+          pagina
+              .where((row) {
+                final lat = row['latitud'], lon = row['longitud'];
+                return lat is num &&
+                    lon is num &&
+                    lat.toDouble().isFinite &&
+                    lon.toDouble().isFinite &&
+                    lat >= -90 &&
+                    lat <= 90 &&
+                    lon >= -180 &&
+                    lon <= 180;
+              })
+              .map(solicitudDe),
+        );
+        if (pagina.length < 500) break;
+        ultimoId = pagina.last['id'] as String;
+      }
+      _exigirIdentidad(uid);
+      return resultado;
+    },
+  );
   Future<Solicitud> _enviar(CreacionPendiente p) async {
     _exigirIdentidad(p.uid);
     Map<String, dynamic> row;

@@ -6,12 +6,16 @@ class Consulta {
   final Map<String, Object> filtros;
   final String? orden;
   final bool ascendente;
+  final String? idMayorQue;
+  final int? limite;
   const Consulta(
     this.tabla, {
     this.columnas = '*',
     this.filtros = const {},
     this.orden,
     this.ascendente = true,
+    this.idMayorQue,
+    this.limite,
   });
 }
 
@@ -44,9 +48,12 @@ class SupabaseGateway implements Gateway {
     for (final entry in q.filtros.entries) {
       query = query.eq(entry.key, entry.value);
     }
-    if (q.orden != null)
-      return await query.order(q.orden!, ascending: q.ascendente);
-    return await query;
+    if (q.idMayorQue != null) query = query.gt('id', q.idMayorQue!);
+    if (q.orden != null) {
+      final ordered = query.order(q.orden!, ascending: q.ascendente);
+      return q.limite == null ? await ordered : await ordered.limit(q.limite!);
+    }
+    return q.limite == null ? await query : await query.limit(q.limite!);
   }
 
   @override

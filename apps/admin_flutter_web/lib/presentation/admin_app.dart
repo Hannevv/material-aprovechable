@@ -379,6 +379,58 @@ class _Solicitudes extends StatelessWidget {
                     ),
                     if (seleccionada.recicladorId != null)
                       Text('Reciclador: ${seleccionada.recicladorId}'),
+                    if (seleccionada.estado == EstadoSolicitud.PENDIENTE &&
+                        seleccionada.ubicacion.tieneCoordenadas)
+                      TextButton(
+                        key: const Key('consultar-proximidad'),
+                        onPressed: () =>
+                            unawaited(c.consultarProximidad(seleccionada)),
+                        child: const Text('Consultar solicitudes próximas'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          if (c.proximidadReferencia case final referencia?)
+            Card(
+              key: const Key('panel-proximidad'),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Solicitudes próximas a ${referencia.id}'),
+                    TextButton(
+                      key: const Key('cerrar-proximidad'),
+                      onPressed: c.cerrarProximidad,
+                      child: const Text('Cerrar consulta'),
+                    ),
+                    if (c.cargandoProximidad)
+                      const CircularProgressIndicator()
+                    else if (c.errorProximidad case final error?)
+                      Text('Error al consultar proximidad: $error')
+                    else if (c.proximas.isEmpty)
+                      const Text('No hay solicitudes próximas elegibles.')
+                    else
+                      for (final proxima in c.proximas)
+                        ListTile(
+                          key: Key('proxima-${proxima.solicitud.id}'),
+                          title: Text(
+                            'Solicitud ${proxima.solicitud.id} · ${proxima.distanciaMetros.toStringAsFixed(1)} m',
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(materiales(proxima.solicitud)),
+                              Text(
+                                'Antigüedad: ${c.referenciaPrioridad.difference(proxima.solicitud.fechaCreacion.toUtc()).inHours} horas',
+                              ),
+                              if (c.prioridadDe(proxima.solicitud)
+                                  case final prioridad?)
+                                PrioridadInfo(prioridad),
+                            ],
+                          ),
+                        ),
                   ],
                 ),
               ),

@@ -108,6 +108,19 @@ class FakeAuth implements AuthRepository, UsuarioRepository {
 
 class FakeSolicitudes implements SolicitudRepository, HistorialRepository {
   List<Solicitud> rows = [];
+  Completer<List<Solicitud>>? proximidadPendiente;
+  bool proximidadFalla = false;
+  @override
+  Future<List<Solicitud>> listarPendientesParaProximidad() async {
+    if (proximidadFalla)
+      throw const Fallo(TipoFallo.conectividad, 'Sin conexión');
+    final disponibles =
+        await (proximidadPendiente?.future ?? Future.value(rows));
+    return disponibles
+        .where((s) => s.estado == EstadoSolicitud.PENDIENTE)
+        .toList();
+  }
+
   int creaciones = 0,
       reconciliaciones = 0,
       cancelaciones = 0,

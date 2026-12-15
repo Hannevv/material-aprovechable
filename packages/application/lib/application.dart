@@ -66,6 +66,18 @@ class SolicitudService {
     EstadoSolicitud e,
     TipoMaterial? m,
   ) => solicitudes.observarPorFiltro(e, m);
+  Future<List<SolicitudProxima>> consultarProximas(Solicitud referencia) async {
+    exigir(
+      referencia.estado == EstadoSolicitud.PENDIENTE &&
+          referencia.ubicacion.tieneCoordenadas,
+      'Referencia no elegible',
+    );
+    return ProximidadSolicitudes.buscar(
+      referencia,
+      await solicitudes.listarPendientesParaProximidad(),
+    );
+  }
+
   void reconciliarVistas() => solicitudes.reconciliarVistas();
   Future<CreacionPendiente?> creacionPendiente() =>
       solicitudes.creacionPendiente();
