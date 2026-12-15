@@ -71,12 +71,13 @@ void main() {
   testWidgets('HU-08.1 selección lista a mapa y mapa a lista muestra datos', (
     t,
   ) async {
+    await t.binding.setSurfaceSize(const Size(1200, 1400));
+    addTearDown(() => t.binding.setSurfaceSize(null));
     f.solicitudes.rows = [
       solicitud(id: 'gps', gps: true),
       solicitud(id: 'manual'),
     ];
     await abrir(t);
-    await t.ensureVisible(find.byKey(const Key('ver-en-mapa-gps')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('ver-en-mapa-gps')));
     await t.pump();

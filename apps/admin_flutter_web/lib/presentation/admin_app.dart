@@ -282,11 +282,13 @@ class _Solicitudes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
-    final filas = [...c.lista];
+    final filas = c.filasOperativas;
     final seleccionada = filas.indexWhere(
       (s) => s.id == c.solicitudSeleccionadaId,
     );
-    if (seleccionada > 0) filas.insert(0, filas.removeAt(seleccionada));
+    if (!c.ordenarPorPrioridad && seleccionada > 0) {
+      filas.insert(0, filas.removeAt(seleccionada));
+    }
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -326,6 +328,15 @@ class _Solicitudes extends StatelessWidget {
                 onChanged: (m) => unawaited(c.filtrar(c.estado, m)),
               ),
             ),
+            if (c.estado == EstadoSolicitud.PENDIENTE)
+              SizedBox(
+                width: 230,
+                child: SwitchListTile(
+                  title: const Text('Ordenar por prioridad'),
+                  value: c.ordenarPorPrioridad,
+                  onChanged: c.establecerOrdenPrioridad,
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 16),
@@ -357,6 +368,8 @@ class _Solicitudes extends StatelessWidget {
                       '${seleccionada.estado.name} · ${fecha(seleccionada.fechaCreacion)}',
                     ),
                     Text(materiales(seleccionada)),
+                    if (c.prioridadDe(seleccionada) case final prioridad?)
+                      PrioridadInfo(prioridad),
                     if (seleccionada.descripcionMaterial?.isNotEmpty ?? false)
                       Text(seleccionada.descripcionMaterial!),
                     Text(
@@ -391,6 +404,8 @@ class _Solicitudes extends StatelessWidget {
                   ),
                   SelectableText('Solicitud ${s.id}'),
                   Text('${s.estado.name} · ${fecha(s.fechaCreacion)}'),
+                  if (c.prioridadDe(s) case final prioridad?)
+                    PrioridadInfo(prioridad),
                   if (s.descripcionMaterial?.isNotEmpty ?? false)
                     Text(s.descripcionMaterial!),
                   if (s.ubicacion.tieneCoordenadas) ...[

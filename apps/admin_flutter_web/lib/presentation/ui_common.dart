@@ -76,6 +76,20 @@ class Avisos extends StatelessWidget {
   );
 }
 
+class PrioridadInfo extends StatelessWidget {
+  final PrioridadSugerida prioridad;
+  const PrioridadInfo(this.prioridad, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Prioridad sugerida: ${prioridad.nivel.name}'),
+      Text(prioridad.explicacion),
+    ],
+  );
+}
+
 class LocationCard extends StatelessWidget {
   final Ubicacion ubicacion;
   final MapConfig config;
