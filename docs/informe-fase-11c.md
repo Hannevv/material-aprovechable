@@ -18,7 +18,7 @@ PostgreSQL almacenó `2.448993216059187`; el HTTP 200 de PostgREST entregó `2.4
 
 Se evaluaron tres opciones. Preservar todos los dígitos mediante una proyección SQL/texto o RPC requeriría nueva interfaz de backend y validación de seguridad; no se justifica aún para la escala observada. Reordenar Haversine no recupera bits ausentes de la coordenada recibida y puede mover el error de signo sin resolver la causa. Se adoptó una tolerancia **explícita de `2e-8 m` (20 nanómetros)** solo al decidir elegibilidad; las distancias presentadas y el radio funcional siguen siendo 1.000 m. A latitud/longitud de Popayán, redondear cada coordenada a 15 cifras puede introducir errores del orden de nanómetros, además del redondeo IEEE-754 del cálculo. El caso observado difiere en `2.70e-10 m`; el margen acotado cubre ese error y posibles redondeos de ambas coordenadas sin alcanzar 1 micrómetro, y es muy inferior a la precisión física de GPS. **No garantiza igualdad matemática exacta:** una distancia verdadera entre 1.000 m y 1.000,00000002 m podría incluirse. El margen no se presenta como autorización para ampliar el radio operativo.
 
-Las pruebas nuevas verifican coordenadas originales y HTTP, valores inmediatamente a ambos lados de 1.000 m, ambos lados del margen, norte/sur/este/oeste en Popayán, y los casos originales. La corrección no altera filtros, paginación, estados ni asignaciones. **E-10 permanece pendiente de aceptación manual** hasta repetir la consulta real y confirmar `RF14-1000M` incluido y `RF14-1001M`/`RF14-1500M` fuera.
+Las pruebas nuevas verifican coordenadas originales y HTTP, valores inmediatamente a ambos lados de 1.000 m, ambos lados del margen, norte/sur/este/oeste en Popayán, y los casos originales. La corrección no altera filtros, paginación, estados ni asignaciones. **En el checkpoint de corrección, E-10 permanecía pendiente de repetición manual** para confirmar `RF14-1000M` incluido y `RF14-1001M`/`RF14-1500M` fuera.
 
 Regresión ejecutada después de la corrección, con Flutter 3.38.3/Dart 3.10.1: Domain **29/29**; Application **4/4**; Infrastructure Supabase **27 aprobadas y 1 omitida**; Infrastructure Mobile **5/5**; móvil **26 aprobadas y 2 omitidas**; panel Web **35/35**. Total **126 aprobadas y 3 omitidas**, frente a la línea base de 122/3. Los seis `pub get --enforce-lockfile` pasaron sin modificar lockfiles y los seis análisis estáticos terminaron sin problemas. `git diff --check` pasó. El build Web release terminó correctamente en 42,8 s y generó build/web. Se intentó `dart test --platform chrome` para la regresión Domain: compiló JavaScript, pero Chromium no arrancó por configuración defectuosa del helper SUID sandbox del contenedor; no se desactivó el sandbox ni se cuenta esa prueba como aprobada. No hay Supabase CLI local disponible en este workspace, así que no se reprodujo una respuesta real PostgREST aquí; el test de Infrastructure inyecta la representación HTTP proporcionada por el usuario.
 
@@ -70,7 +70,7 @@ En el panel ADMIN, filtra por el material de la referencia y verifica que una ca
 
 ## Pendientes
 
-Validación manual RF-14/E-10 con Supabase real; tres `LIVE_FIXTURES` omitidas; E-06 integral con 200 solicitudes/≤5 s; medición real de sincronización; GPS físico; reloj cliente RF-13; aceptación integral RF/HU/QAW. RF-15/RF-16 permanecen fuera del alcance.
+Tres `LIVE_FIXTURES` omitidas en el entorno Codex; E-06 integral con 200 solicitudes/≤5 s; medición real cuantitativa de sincronización; GPS físico; reloj cliente RF-13; aceptación integral RF/HU/QAW. RF-15/RF-16 permanecen fuera del alcance. El cierre manual de RF-14/E-10 se registra a continuación; no equivale a aceptación integral del proyecto.
 
 ## Reanudar la validación en el clon Windows existente
 
@@ -108,3 +108,28 @@ try {
 ```
 
 Después, cierra sesión en el panel y vuelve a iniciar con credenciales locales. El botón de salida del SDK actualmente usa alcance **local** por defecto, por lo que no sustituye necesariamente la revocación global de tokens de renovación. Si el JWT expuesto ya expiró o la petición falla, realiza la revocación desde una operación administrativa confiable de tu Supabase local; no coloques `service_role` en Flutter ni lo compartas. Revocar refresh tokens **no invalida de inmediato** un JWT de acceso emitido: puede seguir siendo válido hasta su vencimiento (configuración local: 3.600 s). Evita publicar nuevas capturas con encabezados de autorización.
+
+## Cierre de validación manual comunicado por el usuario
+
+El usuario comunicó que la fase 11C se validó satisfactoriamente en **Windows, Supabase local, Chrome y emulador Android**, sobre `feat/rf14-proximidad-geografica` en `53a4f54facc1613051e404aae3276e7a880512aa`, sin modificar código ni restablecer la base. Esta es evidencia **reportada por el usuario**; Codex no tuvo acceso a su clon, base, consola, capturas ni trazas originales durante este cierre. No se contabiliza como nueva ejecución automatizada de Codex.
+
+La comunicación de cierre confirma los escenarios manuales de límites geográficos, consulta sin candidatas, integración de prioridad RF-13, independencia del filtro visual de material, navegación y limpieza de sesión. También confirma la revisión de transiciones en `historial_estados`. Se registra el resultado del conjunto controlado local como satisfactorio para RF-14/HU-14.1/RN-11/E-10; **no se extrapola a una tasa estadística general** ni a la aceptación integral RF/HU/QAW. Las pruebas automatizadas y sus tres omisiones `LIVE_FIXTURES` conservan el estado indicado arriba.
+
+Durante la validación se observó inicialmente una pérdida de selección después de asignar una solicitud. En intentos posteriores **no volvió a reproducirse**. La causa raíz quedó **indeterminada**; no se atribuye el incidente a RF-14 ni se declara corregido por un cambio de código. Si reaparece, conviene registrar filtro activo, referencia, ID seleccionado, momento de la transición y eventos de reconciliación para aislarlo.
+
+**Estados finales comprobados por el usuario en PostgreSQL:**
+
+| Solicitud ficticia | Estado final |
+| --- | --- |
+| `RF14-REFERENCIA` (`e122dbad-7198-48ed-b326-d1d4a8136ed2`) | CANCELADA |
+| `RF14-0000M` | ASIGNADA |
+| `RF14-0500M` | RECOLECTADA |
+| `RF14-0999M` | CANCELADA |
+| `RF14-1000M` (`7cbde827-986a-4a6f-89fc-611c9c584093`) | PENDIENTE |
+| `RF14-1001M` | CANCELADA |
+| `RF14-1500M` | PENDIENTE |
+| `RF14-SIN-GPS` | PENDIENTE |
+
+**Seis transiciones observadas en `historial_estados` por el usuario:** `RF14-0000M`, PENDIENTE→ASIGNADA (ADMIN); `RF14-0500M`, PENDIENTE→ASIGNADA y ASIGNADA→RECOLECTADA (ADMIN en ambas); `RF14-0999M`, `RF14-1001M` y `RF14-REFERENCIA`, PENDIENTE→CANCELADA (CIUDADANO en las tres). Ambas filas de `RF14-0500M` conservaron el mismo `reciclador_id`; las asignaciones usaron el reciclador ficticio `00000000-0000-0000-0000-00000000000d`. `RF14-1000M`, `RF14-1500M` y `RF14-SIN-GPS` permanecieron PENDIENTES y **no mostraron transiciones** en el historial consultado. No se atribuyen otras transiciones. Tras cancelarse por el CIUDADANO, `RF14-REFERENCIA` dejó de ser elegible.
+
+El estado vacío se comprobó con `RF14-AISLADA` (`75a49929-2f83-4869-896d-805c0ba331f6`), PENDIENTE. En la base **local de ensayo** el usuario cambió intencionalmente sus coordenadas de `(2.451, -76.62)` a `(2.48, -76.62)`. Una consulta SQL situó las seis solicitudes pendientes con coordenadas disponibles a **más de 3.150 m**; la interfaz mostró «No hay solicitudes próximas elegibles». Ese ajuste de datos ficticios forma parte de la preparación del escenario vacío, no de la corrección del límite de `RF14-1000M`.
