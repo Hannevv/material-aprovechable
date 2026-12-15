@@ -35,7 +35,7 @@ No se cambiaron contratos de repositorios, SQL, migraciones, RLS, RPC, Edge Func
 
 ## Trazabilidad y E-09
 
-La [matriz específica](trazabilidad-fase-11b.md) relaciona RF-13, los cuatro escenarios HU-13.1, RN-10, los alternativos y E-09 con código y pruebas. Los casos controlados aplican la misma regla, datos y referencia UTC dos veces y obtienen el mismo nivel y explicación en todos los límites ensayados. Las pruebas de controlador y widget comprueban que la explicación se muestra y no ocurre asignación automática. **E-09 está verificado para el conjunto unitario/widget controlado**, no para una sesión ADMIN real con backend y conexión estable; esa validación queda pendiente en Windows. No se infiere el cumplimiento integral de E-09 a partir del build.
+La [matriz específica](trazabilidad-fase-11b.md) relaciona RF-13, los cuatro escenarios HU-13.1, RN-10, los alternativos y E-09 con código y pruebas. Los casos controlados aplican la misma regla, datos y referencia UTC dos veces y obtienen el mismo nivel y explicación en todos los límites ensayados. Las pruebas de controlador y widget comprueban que la explicación se muestra y no ocurre asignación automática. En el checkpoint de implementación `e358b95`, **E-09 estaba verificado para el conjunto unitario/widget controlado**; la validación posterior con ADMIN autenticado y backend local se registra abajo. No se infiere el cumplimiento integral de E-09 a partir del build.
 
 ## Pruebas ejecutadas en este workspace
 
@@ -60,7 +60,22 @@ Flutter 3.38.3 stable, Dart 3.10.1, Linux; dependencias restauradas sin `pub upg
 
 La regresión del panel incluye asignación, cancelación, recolección, historial, filtros, selección bidireccional y sincronización de RF-08. Las suites de infraestructura/móvil cubren la creación idempotente existente. Las pruebas nuevas usan reloj y temporizador inyectados; no hay esperas arbitrarias. La suite completa del panel se volvió a ejecutar tras ajustar el viewport de un test previo y el ancho del control de orden. Durante la primera corrida completa fallaron tres tests de widget por desplazamientos/elementos desmontados; tras esos ajustes, 31/31 pasaron. No se interpretan esas primeras fallas como defectos del backend.
 
-**Evidencia funcional disponible:** resultados de pruebas automáticas y aserciones de widget sobre texto visible, orden de tarjetas, marcadores, selección y ausencia de mutación. El build Web fue generado. No se obtuvo una nueva captura de navegador autenticado de RF-13 ni se levantó Supabase local para esta fase; la captura anterior de RF-08 en [evidencias de 11A](evidencias/fase-11a/vista-operativa-widget.png) no demuestra RF-13. No se presentan capturas simuladas como recorrido real.
+**Evidencia funcional ejecutada por Codex en el checkpoint de implementación:** resultados de pruebas automáticas y aserciones de widget sobre texto visible, orden de tarjetas, marcadores, selección y ausencia de mutación. El build Web fue generado. Codex no levantó Supabase local en esa ejecución ni obtuvo una captura de navegador autenticado de RF-13. La captura anterior de RF-08 en [evidencias de 11A](evidencias/fase-11a/vista-operativa-widget.png) no demuestra RF-13. No se presentan capturas simuladas como recorrido real.
+
+## Cierre manual comunicado por el usuario
+
+El usuario comunicó una validación satisfactoria en Windows con Flutter Web en Chrome, aplicación móvil en emulador Android y Supabase **local**, con ADMIN autenticado. Estos resultados **no son ejecuciones de Codex**; no se adjuntaron capturas originales para auditarlas aquí. Se crearon tres solicitudes ficticias desde móvil y se ajustó únicamente su `fecha_creacion` con SQL local para simular 1, 25 y 73 horas. No se modificó código fuente, no se reinició ni restableció Supabase y el árbol de su clon terminó limpio en `e358b95d14bf02fc3b4f31bf3cc4c283f827c20c`.
+
+| Escenarios manuales comunicados como aprobados | Observación |
+| --- | --- |
+| 1–4: BAJA, MEDIA, ALTA y explicación de cada nivel | El panel ADMIN mostró los niveles y sus causas para las antigüedades preparadas. |
+| 5–6: orden por prioridad y por antigüedad | Se comprobó el orden de cinco solicitudes. El desempate por UUID **solo** tiene prueba automática, no manual. |
+| 7–10: lista→mapa, mapa→lista, selección al ordenar y filtros | Se conservó la correspondencia y la selección en la vista RF-08. |
+| 11–13: exclusión de ASIGNADA, CANCELADA y RECOLECTADA | No participaron en la priorización de pendientes. |
+| 14–15: BAJA→MEDIA a las 24 h y MEDIA→ALTA a las 72 h | Ambas transiciones se observaron durante la espera **sin actualizar manualmente el panel**. |
+| 16–17: ausencia de cambios automáticos de estado e integridad del repositorio | PostgreSQL confirmó las tres solicitudes aún PENDIENTE; el clon conservó el commit esperado y árbol limpio. |
+
+Las descripciones ficticias tenían tabulaciones iniciales, lo que dificultó las primeras consultas SQL; no alteró el cálculo de RF-13. El usuario no comunicó medición de latencia ni una serie estadística adicional. E-09 queda **satisfecho en el conjunto controlado automatizado y en este recorrido manual local comunicado**: niveles y explicaciones observados, dos transiciones sin refresco y ausencia de cambios automáticos. La exigencia formal de 100 % se limita a los casos controlados ejecutados; no se extrapola a todas las condiciones de operación. La dependencia del reloj del cliente permanece. E-06 integral y las pruebas `LIVE_FIXTURES` omitidas siguen pendientes.
 
 ## Validación manual en Windows
 
@@ -112,12 +127,12 @@ El paso de 24 y 72 horas exactas está probado con reloj controlado en unitarias
 
 ## Riesgos y pendientes
 
-- E-09 integral con ADMIN autenticado y Supabase real queda para el recorrido manual; el conjunto de pruebas controladas sí verifica determinismo, niveles, explicación y ausencia de automatización.
+- E-09 cuenta con pruebas controladas de Codex y un recorrido manual local satisfactorio comunicado por el usuario. No hay capturas originales accesibles aquí ni una muestra estadística mayor; el desempate UUID y los límites exactos siguen respaldados por pruebas automáticas.
 - El reloj cliente puede tener desfase respecto del servidor. No se añadió endpoint de hora; requeriría autorización por cambiar contrato. El temporizador no consulta al backend.
 - E-06 integral continúa pendiente de 200 solicitudes reales y cronometraje extremo a extremo. E-03 cuenta con un recorrido real satisfactorio comunicado por el usuario, sin latencia medida.
 - Se mantienen pendientes de fases previas el GPS físico y las pruebas con `LIVE_FIXTURES`/infraestructura real que aquí se omitieron. La política de tratamiento permanece `null`; no se habilitó registro público con texto ficticio.
 - RF-14, RF-15 y RF-16 no se iniciaron. La aceptación integral RF/HU/QAW tampoco.
 
-## Checkpoint de salida
+## Checkpoint de implementación y cierre
 
-El hash final local/remoto y el resultado del push se consignan en la entrega de esta fase tras completar el commit. La rama RF-13 se publica para validación manual, sin merge. `develop` y `master` se conservan en los hashes de entrada citados arriba.
+La implementación RF-13 se publicó en `feat/rf13-priorizacion-solicitudes` como `e358b95d14bf02fc3b4f31bf3cc4c283f827c20c`; ese es el checkpoint que el usuario validó manualmente con árbol limpio. El cierre documental y la integración autorizada se registran en el [informe de integración RF-08/RF-13](integracion-rf08-rf13.md). La guía de validación anterior queda como procedimiento reproducible, no como evidencia de ejecución por Codex.
