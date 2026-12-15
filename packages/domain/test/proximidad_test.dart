@@ -23,6 +23,76 @@ Solicitud s(
 );
 
 void main() {
+  test('regresión HTTP: coordenada serializada del límite de Popayán', () {
+    Solicitud punto(String id, double latitud) => Solicitud(
+      id: id,
+      ciudadanoId: 'u',
+      materiales: [TipoMaterial.CARTON],
+      ubicacion: Ubicacion(latitud: latitud, longitud: -76.61),
+      fechaCreacion: DateTime.utc(2026),
+      estado: EstadoSolicitud.PENDIENTE,
+    );
+    final referencia = punto('referencia', 2.44);
+    final almacenada = punto('original', 2.448993216059187);
+    final recibida = punto('http', 2.44899321605919);
+    expect(
+      ProximidadSolicitudes.distancia(
+        referencia.ubicacion,
+        almacenada.ubicacion,
+      ),
+      lessThanOrEqualTo(1000),
+    );
+    expect(
+      ProximidadSolicitudes.distancia(referencia.ubicacion, recibida.ubicacion),
+      greaterThan(1000),
+    );
+    expect(
+      ProximidadSolicitudes.buscar(referencia, [
+        almacenada,
+        recibida,
+      ]).map((p) => p.solicitud.id),
+      ['original', 'http'],
+    );
+  });
+  test('tolerancia acotada; no redondea a metros para decidir', () {
+    expect(ProximidadSolicitudes.dentroDelRadio(1000 - 1e-6), isTrue);
+    expect(ProximidadSolicitudes.dentroDelRadio(1000), isTrue);
+    expect(ProximidadSolicitudes.dentroDelRadio(1000 + 1e-8), isTrue);
+    expect(ProximidadSolicitudes.dentroDelRadio(1000 + 3e-8), isFalse);
+    expect(ProximidadSolicitudes.dentroDelRadio(1000 + 1e-6), isFalse);
+    expect(ProximidadSolicitudes.dentroDelRadio(1001), isFalse);
+    expect(ProximidadSolicitudes.dentroDelRadio(double.nan), isFalse);
+  });
+  test('Popayán: ambos sentidos y distancia inmediatamente fuera', () {
+    Solicitud punto(String id, double lat, double lon) => Solicitud(
+      id: id,
+      ciudadanoId: 'u',
+      materiales: [TipoMaterial.PAPEL],
+      ubicacion: Ubicacion(latitud: lat, longitud: lon),
+      fechaCreacion: DateTime.utc(2026),
+      estado: EstadoSolicitud.PENDIENTE,
+    );
+    final ref = punto('ref', 2.44, -76.61);
+    final deltaDentro = 999.999999 / radio * 180 / math.pi;
+    final deltaFuera = 1000.000001 / radio * 180 / math.pi;
+    final factorLon = math.cos(2.44 * math.pi / 180);
+    final encontrados = ProximidadSolicitudes.buscar(ref, [
+      punto('norte', 2.44 + deltaDentro, -76.61),
+      punto('sur', 2.44 - deltaDentro, -76.61),
+      punto('este', 2.44, -76.61 + deltaDentro / factorLon),
+      punto('oeste', 2.44, -76.61 - deltaDentro / factorLon),
+      punto('fuera-norte', 2.44 + deltaFuera, -76.61),
+      punto('fuera-sur', 2.44 - deltaFuera, -76.61),
+      punto('fuera-este', 2.44, -76.61 + deltaFuera / factorLon),
+      punto('fuera-oeste', 2.44, -76.61 - deltaFuera / factorLon),
+    ]);
+    expect(encontrados.map((p) => p.solicitud.id).toSet(), {
+      'norte',
+      'sur',
+      'este',
+      'oeste',
+    });
+  });
   test('E-10 radio inclusivo, cero metros, estados y exclusiones', () {
     final referencia = s('ref', 0);
     final candidatas = [

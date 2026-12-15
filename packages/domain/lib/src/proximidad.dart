@@ -9,7 +9,13 @@ class SolicitudProxima {
 
 abstract final class ProximidadSolicitudes {
   static const radioMetros = 1000.0;
+  // Acota el error de serializar coordenadas de Popayán a ~15 cifras
+  // significativas y el redondeo del cálculo IEEE-754. No cubre 1 mm.
+  static const toleranciaNumericaMetros = 2e-8;
   static const _radioTerrestre = 6371000.0;
+
+  static bool dentroDelRadio(double metros) =>
+      metros.isFinite && metros <= radioMetros + toleranciaNumericaMetros;
 
   static double distancia(Ubicacion a, Ubicacion b) {
     final lat1 = a.latitud! * math.pi / 180;
@@ -38,7 +44,7 @@ abstract final class ProximidadSolicitudes {
           !candidata.ubicacion.esValida)
         continue;
       final metros = distancia(referencia.ubicacion, candidata.ubicacion);
-      if (metros <= radioMetros)
+      if (dentroDelRadio(metros))
         resultado.add(SolicitudProxima(candidata, metros));
     }
     resultado.sort((a, b) {

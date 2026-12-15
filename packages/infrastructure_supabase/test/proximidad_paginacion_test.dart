@@ -5,6 +5,43 @@ import 'package:test/test.dart';
 import 'fake_gateway.dart';
 
 void main() {
+  test(
+    'respuesta JSON redondeada llega a Domain y conserva el límite',
+    () async {
+      final g = FakeGateway()
+        ..rows = [
+          {
+            ...solicitudRow(),
+            'id': '7cbde827-986a-4a6f-89fc-611c9c584093',
+            'direccion': null,
+            'latitud': 2.44899321605919,
+            'longitud': -76.61,
+            'solicitud_materiales': [
+              {'tipo_material': 'CARTON'},
+            ],
+          },
+        ];
+      final repo = SupabaseSolicitudRepository(g);
+      final referencia = solicitudDe({
+        ...solicitudRow(),
+        'id': 'e122dbad-7198-48ed-b326-d1d4a8136ed2',
+        'direccion': null,
+        'latitud': 2.44,
+        'longitud': -76.61,
+      });
+      final candidatas = await repo.listarPendientesParaProximidad();
+      expect(candidatas.single.ubicacion.latitud, 2.44899321605919);
+      expect(
+        ProximidadSolicitudes.buscar(
+          referencia,
+          candidatas,
+        ).map((p) => p.solicitud.id),
+        ['7cbde827-986a-4a6f-89fc-611c9c584093'],
+      );
+      await repo.dispose();
+      await g.dispose();
+    },
+  );
   test('consulta todas las páginas pendientes sin filtro visual', () async {
     final g = FakeGateway();
     final ids = List.generate(1001, (i) => i.toString().padLeft(4, '0'));
