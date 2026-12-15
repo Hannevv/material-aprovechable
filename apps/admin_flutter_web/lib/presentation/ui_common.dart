@@ -76,6 +76,20 @@ class Avisos extends StatelessWidget {
   );
 }
 
+class PrioridadInfo extends StatelessWidget {
+  final PrioridadSugerida prioridad;
+  const PrioridadInfo(this.prioridad, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Prioridad sugerida: ${prioridad.nivel.name}'),
+      Text(prioridad.explicacion),
+    ],
+  );
+}
+
 class LocationCard extends StatelessWidget {
   final Ubicacion ubicacion;
   final MapConfig config;
@@ -129,6 +143,94 @@ class LocationCard extends StatelessWidget {
           const Text(
             'Mapa no disponible: falta configurar el proveedor y su atribución.',
           ),
+      ],
+    );
+  }
+}
+
+/// Mapa único de las solicitudes visibles; la lista sigue siendo la fuente del filtro.
+class OperationalMap extends StatelessWidget {
+  final List<Solicitud> solicitudes;
+  final String? seleccionadaId;
+  final ValueChanged<String> onSeleccionar;
+  final MapConfig config;
+  final TileProvider? tileProvider;
+  const OperationalMap({
+    super.key,
+    required this.solicitudes,
+    required this.seleccionadaId,
+    required this.onSeleccionar,
+    required this.config,
+    this.tileProvider,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ubicadas = solicitudes
+        .where((s) => s.ubicacion.tieneCoordenadas)
+        .toList();
+    if (ubicadas.isEmpty)
+      return const Text(
+        'No hay solicitudes con coordenadas para mostrar en el mapa.',
+      );
+    if (config.url.isEmpty || config.atribucion.isEmpty) {
+      return const Text(
+        'Mapa no disponible: falta configurar el proveedor y su atribución.',
+      );
+    }
+    final seleccionada = ubicadas.where((s) => s.id == seleccionadaId);
+    final centro = seleccionada.isNotEmpty
+        ? seleccionada.first
+        : ubicadas.first;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 300,
+          child: FlutterMap(
+            key: ValueKey('mapa-operativo-${centro.id}'),
+            options: MapOptions(
+              initialCenter: LatLng(
+                centro.ubicacion.latitud!,
+                centro.ubicacion.longitud!,
+              ),
+              initialZoom: 15,
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: config.url,
+                tileProvider: tileProvider,
+                userAgentPackageName: config.userAgent,
+              ),
+              MarkerLayer(
+                markers: [
+                  for (final s in ubicadas)
+                    Marker(
+                      point: LatLng(
+                        s.ubicacion.latitud!,
+                        s.ubicacion.longitud!,
+                      ),
+                      width: 52,
+                      height: 52,
+                      child: IconButton(
+                        key: Key('marcador-${s.id}'),
+                        tooltip: 'Solicitud ${s.id}',
+                        onPressed: () => onSeleccionar(s.id),
+                        icon: Icon(
+                          Icons.location_pin,
+                          size: 40,
+                          color: s.id == seleccionadaId
+                              ? Colors.blue
+                              : Colors.red,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        Text(config.atribucion, style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }

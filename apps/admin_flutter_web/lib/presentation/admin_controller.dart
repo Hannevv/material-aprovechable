@@ -6,27 +6,108 @@ import 'session_controller.dart';
 class AdminController extends SessionController {
   final SolicitudService solicitudes;
   final RecicladorService recicladores;
+  final DateTime Function() _ahora;
+  final Timer Function(Duration, void Function()) _programar;
   EstadoSolicitud estado = EstadoSolicitud.PENDIENTE;
   TipoMaterial? material;
   List<Solicitud> lista = [];
+  late DateTime referenciaPrioridad;
+  bool ordenarPorPrioridad = false;
+  Timer? _temporizadorPrioridad;
+  PrioridadSugerida? prioridadDe(Solicitud solicitud) =>
+      PriorizacionSolicitudes.evaluar(solicitud, referenciaPrioridad);
+  List<Solicitud> get filasOperativas {
+    final filas = [...lista];
+    if (estado == EstadoSolicitud.PENDIENTE && ordenarPorPrioridad) {
+      filas.sort(
+        (a, b) => PriorizacionSolicitudes.comparar(a, b, referenciaPrioridad),
+      );
+    }
+    return filas;
+  }
+
+  void establecerOrdenPrioridad(bool valor) {
+    ordenarPorPrioridad = valor && estado == EstadoSolicitud.PENDIENTE;
+    actualizarPrioridades();
+  }
+
+  void actualizarPrioridades() {
+    if (cerrado || usuario == null) return;
+    referenciaPrioridad = _ahora().toUtc();
+    _planificarUmbral();
+    notifyListeners();
+  }
+
+  void _planificarUmbral() {
+    _temporizadorPrioridad?.cancel();
+    _temporizadorPrioridad = null;
+    if (estado != EstadoSolicitud.PENDIENTE) return;
+    DateTime? siguiente;
+    for (final solicitud in lista) {
+      final umbral = PriorizacionSolicitudes.siguienteUmbral(
+        solicitud,
+        referenciaPrioridad,
+      );
+      if (umbral != null && (siguiente == null || umbral.isBefore(siguiente))) {
+        siguiente = umbral;
+      }
+    }
+    if (siguiente == null) return;
+    final turno = generacion;
+    _temporizadorPrioridad = _programar(
+      siguiente.difference(referenciaPrioridad),
+      () {
+        if (cerrado || usuario == null || turno != generacion) return;
+        actualizarPrioridades();
+      },
+    );
+  }
+
+  String? solicitudSeleccionadaId;
+  Solicitud? get solicitudSeleccionada {
+    for (final solicitud in lista) {
+      if (solicitud.id == solicitudSeleccionadaId) return solicitud;
+    }
+    return null;
+  }
+
+  void seleccionarSolicitud(String id) {
+    if (!lista.any((solicitud) => solicitud.id == id)) return;
+    solicitudSeleccionadaId = id;
+    notifyListeners();
+  }
+
   List<Reciclador> recicladoresLista = [];
   List<HistorialEstado> historial = [];
   String? historialId;
   bool cargandoLista = false;
   StreamSubscription<List<Solicitud>>? _lista;
   int _filtroVersion = 0, _historialVersion = 0;
-  AdminController(AuthService auth, this.solicitudes, this.recicladores)
-    : super(auth, {Rol.ADMIN});
+  AdminController(
+    AuthService auth,
+    this.solicitudes,
+    this.recicladores, {
+    DateTime Function()? ahora,
+    Timer Function(Duration, void Function())? programar,
+  }) : _ahora = ahora ?? DateTime.now,
+       _programar = programar ?? Timer.new,
+       super(auth, {Rol.ADMIN}) {
+    referenciaPrioridad = _ahora().toUtc();
+  }
   @override
   void limpiarDatos() {
+    _temporizadorPrioridad?.cancel();
+    _temporizadorPrioridad = null;
     unawaited(_lista?.cancel());
     _lista = null;
     lista = [];
+    solicitudSeleccionadaId = null;
     recicladoresLista = [];
     historial = [];
     historialId = null;
     estado = EstadoSolicitud.PENDIENTE;
     material = null;
+    ordenarPorPrioridad = false;
     cargandoLista = false;
     _filtroVersion++;
     _historialVersion++;
@@ -40,7 +121,10 @@ class AdminController extends SessionController {
 
   Future<void> observar() async {
     final turno = generacion, version = ++_filtroVersion;
+    _temporizadorPrioridad?.cancel();
+    _temporizadorPrioridad = null;
     lista = [];
+    solicitudSeleccionadaId = null;
     cargandoLista = true;
     notifyListeners();
     final anterior = _lista;
@@ -54,6 +138,11 @@ class AdminController extends SessionController {
             if (cerrado || turno != generacion || version != _filtroVersion)
               return;
             lista = rows;
+            referenciaPrioridad = _ahora().toUtc();
+            _planificarUmbral();
+            if (!rows.any((s) => s.id == solicitudSeleccionadaId)) {
+              solicitudSeleccionadaId = null;
+            }
             errorConexion = null;
             cargandoLista = false;
             notifyListeners();
@@ -71,6 +160,7 @@ class AdminController extends SessionController {
   Future<void> filtrar(EstadoSolicitud e, TipoMaterial? m) async {
     estado = e;
     material = m;
+    if (e != EstadoSolicitud.PENDIENTE) ordenarPorPrioridad = false;
     await observar();
   }
 
@@ -183,6 +273,7 @@ class AdminController extends SessionController {
   });
   Future<void> reentrar() async {
     if (await verificarSesion()) {
+      actualizarPrioridades();
       solicitudes.reconciliarVistas();
       await ejecutar(cargarRecicladores);
     }
